@@ -1,0 +1,52 @@
+//! 桌面演出只消费宿主交给当前查看者的本步事件。公开翻面与暗交牌使用不同锚点。
+
+use alloc::format;
+use plugin_sdk::{abi::*, CueBuilder, PresentationBuilder};
+use crate::cards::Role;
+
+pub(crate) fn project(viewer:&ViewerContext,events:&[GameEvent])->Option<Presentation>{
+    let seq=events.last()?.seq;
+    let mut batch=PresentationBuilder::new(format!("coup-{seq}"));
+    for e in events{
+        let Some(actor)=e.actor_id.as_deref() else {continue};
+        let p=&e.payload;
+        match e.event_type.as_str(){
+            "influence_lost"=>{
+                let role=Role::from_key(p["role"].as_str()?)?;let slot=p["slot"].as_str()?;
+                let own_id=if viewer.access==ViewerAccess::Player && viewer.viewer_id==actor {
+                    events.iter().find(|x|x.event_type=="loss_origin" && x.actor_id.as_deref()==Some(actor)).and_then(|x|x.payload["card_id"].as_str())
+                }else{None};
+                let from=own_id.map(BoardAnchor::instance).unwrap_or_else(||BoardAnchor::seat(actor));
+                batch.push(CueBuilder::new(MotionKind::Move).from(from).to(BoardAnchor::instance(slot))
+                    .subject(MotionSubject::asset(role.key(),Some(role.name().into()))).face(CardFace::Up).title("失去势力")).next_group();
+            }
+            "card_lent"|"card_shown_privately"=>{
+                batch.push(CueBuilder::new(MotionKind::Move).from(BoardAnchor::seat(actor)).to(BoardAnchor::seat(p["to"].as_str()?))
+                    .subject(MotionSubject::asset("back",Some("暗交势力牌".into()))).face(CardFace::Down)).next_group();
+            }
+            "inspected" if viewer.access==ViewerAccess::Player && viewer.viewer_id==actor=>{
+                let r=Role::from_key(p["role"].as_str()?)?;
+                // 等公开的暗交飞牌结束后，只有判官本人在暗屉中看到正面。
+                batch.push(CueBuilder::new(MotionKind::Peek).to(BoardAnchor::slot("secret_drawer")).subject(MotionSubject::asset(r.key(),Some(r.name().into()))).face(CardFace::Up).title("私密检视")).next_group();
+            }
+            "claim_proved"=>{
+                for r in p["roles"].as_array()?.iter().filter_map(|v|Role::from_key(v.as_str()?)){
+                    batch.push(CueBuilder::new(MotionKind::Move).from(BoardAnchor::seat(actor)).to(BoardAnchor::pile("court"))
+                        .subject(MotionSubject::asset(r.key(),Some(r.name().into()))).face(CardFace::Up).title("展示后洗回法庭"));
+                }
+                batch.next_group().push(CueBuilder::new(MotionKind::Shuffle).to(BoardAnchor::pile("court")).subject(MotionSubject::asset("back",None))).next_group();
+            }
+            "stolen" if p["amount"].as_u64().unwrap_or(0)>0=>{
+                batch.push(CueBuilder::new(MotionKind::Move).from(BoardAnchor::seat(p["target_id"].as_str()?)).to(BoardAnchor::seat(actor))
+                    .subject(MotionSubject::asset("coin",Some(format!("{} 币",p["amount"])))).title("偷窃")).next_group();
+            }
+            "exiled"=>{batch.push(CueBuilder::new(MotionKind::Eliminate).to(BoardAnchor::seat(actor)).title("流放")).next_group();}
+            "converted"=>{
+                let asset=if p["reformist"].as_bool()?{"reformist"}else{"loyalist"};
+                batch.push(CueBuilder::new(MotionKind::Flip).to(BoardAnchor::seat(p["target_id"].as_str()?)).subject(MotionSubject::asset(asset,None)).face(CardFace::Up).title("转化阵营")).next_group();
+            }
+            _=>{}
+        }
+    }
+    batch.build()
+}

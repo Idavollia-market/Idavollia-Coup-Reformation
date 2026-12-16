@@ -1,0 +1,32 @@
+schema_version: "1.1"
+plugin_id: "coup_reformation"
+name: "政变：改革"
+version: "0.1.0"
+engine_api_version: ">=1.0.0,<2.0.0"
+author: "AI Tabletop Engine contributors"
+license: "插件代码 MIT；游戏与原版美术归各自权利人"
+description: "2–10 人的身份诈唬牌局。宣称角色、质疑对手，保住最后一点势力。含改革阵营、判官、双人轮选与 KS 推广角色。"
+tags: ["卡牌", "诈唬", "隐藏身份"]
+category: "card_board"
+kind: "wasm"
+wasm_entry: "plugin.wasm"
+sandbox_limits:
+  max_memory_mb: 16
+  max_fuel_per_call: 20000000
+players:
+  min: 2
+  max: 10
+modes:
+  supports_local_solo: true
+  supports_remote_multiplayer: true
+  supports_all_ai_sim: true
+  requires_ai_gm: false
+capabilities:
+  floor_modes: ["sequential"]
+  channels: ["public"]
+  guest_install_required: false
+permissions:
+  network_access: false
+  filesystem_scope: "plugin_assets_ro"
+integrity:
+  content_sha256: null

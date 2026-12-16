@@ -1,0 +1,157 @@
+{
+  "schema_version": "1.1",
+  "phase_labels": {
+    "mode": "选择玩法",
+    "finance": "选择财政角色",
+    "envoy": "选择外交角色",
+    "starter": "指定先手",
+    "allegiance": "选择起始阵营",
+    "deal": "双人发牌",
+    "draft": "秘密轮选",
+    "turn": "行动回合",
+    "challenge": "质疑窗口",
+    "block": "阻止窗口",
+    "prove": "证明宣称",
+    "loss": "选择失势牌",
+    "exchange": "洗回法庭",
+    "give_back": "暗交还牌",
+    "show_inspector": "选择展示牌",
+    "inspect_decision": "判官裁定",
+    "lend_jester": "暗交弄臣",
+    "gift": "指定受赠者",
+    "over": "胜负已定"
+  },
+  "rules_guide": {
+    "title": "怎么玩《政变：改革》",
+    "sections": [
+      {
+        "heading": "准备与获胜",
+        "paragraphs": [
+          "最后一名仍有暗置势力牌的玩家独自获胜。每席通常起手 2 币、2 张牌，钱币、阵营和翻开的牌始终公开。失去势力时自己选牌翻开，翻完两张即出局，余币归国库。",
+          "指定先手后顺时针行动。2–6 人每个角色 3 张，7–8 人各 4 张，9–10 人各 5 张。双人局先手只有 1 币；可选秘密轮选，双方各从一套五种角色中留一张，其余移出，再从第三套各随机得一张。"
+        ]
+      },
+      {
+        "heading": "行动与费用",
+        "paragraphs": [
+          "每回合选一个行动。收入取 1 币；外资援助取 2 币，可被财政角色阻止；政变付 7 币，使目标失去一点势力，不能质疑或阻止。回合开始时有至少 10 币必须政变。",
+          "公爵税收取 3 币。刺客付 3 币使目标失去一点势力，目标可用女爵阻止。上尉偷取目标至多 2 币，目标可用上尉或本局外交角色阻止。大使抽 2 张，与手中存活势力一起任选 2 张洗回。"
+        ]
+      },
+      {
+        "heading": "宣称、质疑与阻止",
+        "paragraphs": [
+          "持牌与否均可宣称角色。其他存活席位从宣称者下家起顺时针决定是否质疑。若有人质疑，宣称者可展示对应角色自证，也可认败。自证者将所示牌洗入法庭后补抽，质疑者失去一点势力；认败则取消该宣称并由宣称者失势。",
+          "先处理对行动的质疑，再处理阻止。阻止也可被其余存活玩家质疑。刺杀宣称被质疑成功退回 3 币，刺杀被成功阻止不退费。目标质疑刺客失败，或假扮女爵被识破，都可能连续失去两点势力。"
+        ]
+      },
+      {
+        "heading": "改革与判官",
+        "paragraphs": [
+          "先手选择效忠派或改革派，沿席位交替分配。有敌对阵营存活时，不能政变、刺杀或偷窃同阵营玩家，也不能阻止同阵营外援。仅剩一种阵营时解除这些限制。任何阵营都可质疑。",
+          "转化自己付 1 币，转化他人付 2 币，费用归桌心的国库储备金。挪用须宣称自己没有本局财政角色；质疑时可认败，或公开全部存活手牌证明没有该角色，洗回后补抽同样张数。挪用成功才取得全部储备金。",
+          "判官替换大使，可选抽 1 张并洗回 1 张，或令另一玩家自选一张仅向判官展示。判官可交还原牌，或令其先补抽再将旧牌洗回。判官也可阻止偷窃。"
+        ]
+      },
+      {
+        "heading": "推广角色与自选法庭",
+        "paragraphs": [
+          "自选玩法各选一名财政角色与外交角色，刺客、上尉和女爵常驻。财政角色都可阻止外援；有阵营时，挪用所否认的是本局财政角色。",
+          "官僚取 3 币，再指定另一存活席位交付 1 币。投机者取与自己现有金币相同的数量，上限 5；被成功质疑时，退回本次所得，质疑者拿走行动者原有的全部钱币。",
+          "弄臣替换大使：抽 1 张法庭牌，目标指定 1 张暗交，混入自己的手牌后先还法庭 1 张，再还目标 1 张。目标可以弄臣阻止交牌部分，行动者仍与法庭交换 1 张。弄臣也能阻止偷窃。"
+        ]
+      },
+      {
+        "heading": "版本来源",
+        "paragraphs": [
+          "规则依据为所给 TTS 存档 2385450244 中的《基础规则书》《扩充规则书》和 KS 推广角色细则卡。游戏设计 Rikki Tahta，原画 Jarek Nocoń。"
+        ]
+      }
+    ]
+  },
+  "reference": {
+    "title": "中文行动及角色速查",
+    "images": [
+      {
+        "asset_id": "reference_classic",
+        "alt": "基础版 · 公爵与大使",
+        "caption": "基础版 · 公爵与大使"
+      },
+      {
+        "asset_id": "reference_reform",
+        "alt": "改革 · 公爵与判官",
+        "caption": "改革 · 公爵与判官"
+      },
+      {
+        "asset_id": "reference_jester",
+        "alt": "弄臣细则",
+        "caption": "弄臣细则"
+      },
+      {
+        "asset_id": "reference_bureaucrat",
+        "alt": "官僚细则",
+        "caption": "官僚细则"
+      },
+      {
+        "asset_id": "reference_speculator",
+        "alt": "投机者细则",
+        "caption": "投机者细则"
+      }
+    ]
+  },
+  "components": [
+    {
+      "component": "action_bar"
+    },
+    {
+      "component": "target_selector",
+      "action_types": [
+        "starter",
+        "coup",
+        "assassinate",
+        "steal",
+        "inspect",
+        "juggle",
+        "convert_other",
+        "gift"
+      ]
+    },
+    {
+      "component": "secret_drawer"
+    },
+    {
+      "component": "table_scene"
+    }
+  ],
+  "assets": {
+    "cover": "assets/cover.webp",
+    "table": "assets/table.webp",
+    "images": {
+      "ambassador": "assets/ambassador.webp",
+      "assassin": "assets/assassin.webp",
+      "back": "assets/back.webp",
+      "bureaucrat": "assets/bureaucrat.webp",
+      "captain": "assets/captain.webp",
+      "classic": "assets/classic.webp",
+      "coin": "assets/coin.webp",
+      "contessa": "assets/contessa.webp",
+      "custom_classic": "assets/custom_classic.webp",
+      "custom_reform": "assets/custom_reform.webp",
+      "draft_deal": "assets/draft_deal.webp",
+      "duke": "assets/duke.webp",
+      "inquisitor": "assets/inquisitor.webp",
+      "jester": "assets/jester.webp",
+      "loyalist": "assets/loyalist.webp",
+      "random_deal": "assets/random_deal.webp",
+      "reference_bureaucrat": "assets/reference_bureaucrat.webp",
+      "reference_classic": "assets/reference_classic.webp",
+      "reference_jester": "assets/reference_jester.webp",
+      "reference_reform": "assets/reference_reform.webp",
+      "reference_speculator": "assets/reference_speculator.webp",
+      "reformation": "assets/reformation.webp",
+      "reformist": "assets/reformist.webp",
+      "reserve": "assets/reserve.webp",
+      "speculator": "assets/speculator.webp"
+    }
+  }
+}
