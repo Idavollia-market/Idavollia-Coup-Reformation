@@ -53,12 +53,21 @@ impl Board {
         self.pending.map(|p|match p.target{Some(j)=>format!("{} → {} · {}",self.name(self.turn),self.name(j),p.deed.label()),None=>format!("{} · {}",self.name(self.turn),p.deed.label())})
     }
     fn public(&self)->Value{
-        let seats:Vec<_>=self.seats.iter().enumerate().map(|(i,s)|json!({"actor_id":self.id(i),"coins":s.coins,
+        let seats:Vec<_>=self.seats.iter().enumerate().map(|(i,s)| {
+            let mut seat = json!({"actor_id":self.id(i),"coins":s.coins,
             "influence":if self.stage.before_play(){Value::Null}else{json!(2-s.lost.len())},
-            "allegiance":self.faction(i),"revealed":s.lost.iter().map(|c|c.role).collect::<Vec<_>>() })).collect();
-        json!({"seats":seats,"court_count":self.deck.len(),"reformation":self.reform,"treasury_reserve":self.reserve,
-            "court_roles":self.roles(),"role_names":Role::ALL.map(|r|json!({"id":r.key(),"name":r.name()})),
-            "turn_owner":self.id(self.turn),"summary":self.instruction(),"declaration":self.intention(),"last_result":self.last,"victory":self.victory()})
+            "allegiance":self.faction(i),"revealed":s.lost.iter().map(|c|c.role).collect::<Vec<_>>() });
+            seat.as_object_mut().unwrap().retain(|_, value| !value.is_null() && !value.as_array().is_some_and(|a| a.is_empty()));
+            seat
+        }).collect();
+        let mut data = json!({"seats":seats,"court_count":self.deck.len(),"reformation":self.reform,"treasury_reserve":self.reserve,
+            "court_roles":self.roles(),"alive_ids":self.living().map(|i|self.id(i)).collect::<Vec<_>>(),
+            "turn_owner":self.id(self.turn),"summary":self.instruction(),"declaration":self.intention(),"last_result":self.last,"victory":self.victory()});
+        if self.stage == Stage::Mode {
+            data["role_names"] = json!(Role::ALL.map(|r|json!({"id":r.key(),"name":r.name()})));
+        }
+        data.as_object_mut().unwrap().retain(|_, value| !value.is_null() && value != "");
+        data
     }
     fn faction(&self,i:usize)->Option<&'static str>{
         if !self.reform || matches!(self.stage,Stage::Finance|Stage::Envoy|Stage::Starter|Stage::Allegiance){return None}
@@ -69,7 +78,12 @@ impl Board {
     fn seat_private(&self,i:usize)->Value{
         let s=&self.seats[i];
         let seen=s.last_inspection.as_ref().map(|p|json!({"target_id":self.id(p.target),"turn":p.turn,"role":p.role}));
-        json!({"hand":private_cards(&s.hand),"last_inspection":seen})
+        let mut data = json!({"hand":private_cards(&s.hand),"last_inspection":seen});
+        data.as_object_mut().unwrap().retain(|key, value| {
+            !value.is_null()
+                && !(matches!(key.as_str(), "hand") && value.as_array().is_some_and(|a| a.is_empty()))
+        });
+        data
     }
     fn private(&self,v:&ViewerContext)->Value{
         if let Some(i)=self.my_seat(v){return self.seat_private(i)}
@@ -77,19 +91,19 @@ impl Board {
         json!({})
     }
     fn secrets(&self,i:usize)->Vec<SecretEntry>{
-        let mut entries:Vec<_>=self.seats[i].hand.iter().map(|c|SecretEntry{label:format!("{} · 手牌",self.name(i)),content:c.role.name().into(),asset_id:Some(c.role.key().into())}).collect();
-        if let Some(p)=&self.seats[i].last_inspection {entries.push(SecretEntry{label:format!("第 {} 回合 · 检视 {}",p.turn,self.name(p.target)),content:format!("当时展示的是{}。",p.role.name()),asset_id:Some(p.role.key().into())})}
+        let mut entries:Vec<_>=self.seats[i].hand.iter().map(|c|SecretEntry{label:format!("{} · 手牌",self.name(i)),content:c.role.name().into(),asset_id:Some(self.face(c.role))}).collect();
+        if let Some(p)=&self.seats[i].last_inspection {entries.push(SecretEntry{label:format!("第 {} 回合 · 检视 {}",p.turn,self.name(p.target)),content:format!("当时展示的是{}。",p.role.name()),asset_id:Some(self.face(p.role))})}
         entries
     }
     fn scene(&self,mine:Option<usize>,offers:&[Offer])->UiDirective{
         let seats=self.seats.iter().enumerate().map(|(i,s)|{
-            let shown=s.lost.iter().enumerate().map(|(j,c)|{let mut face=card(c.role.key(),c.role.name());face.instance_id=Some(format!("lost:{}:{j}",self.id(i)));face}).collect();
+            let shown=s.lost.iter().enumerate().map(|(j,c)|{let mut face=card(&self.face(c.role),c.role.name());face.instance_id=Some(format!("lost:{}:{j}",self.id(i)));face}).collect();
             let mut badges=vec![];
             if let Some(f)=self.faction(i) {badges.push(TableBadge{label:choice_label(f).into(),tone:if s.reformist{BadgeTone::Success}else{BadgeTone::Neutral}})}
             let concealed=if self.stage.before_play()||Some(i)==mine{0}else{(2-s.lost.len()) as u32};
             TableSeat{actor_id:self.id(i).into(),status:if self.stage.before_play(){String::new()}else if self.alive(i){format!("势力 {}",2-s.lost.len())}else{"已流放".into()},
                 badges,dimmed:!self.alive(i),concealed,shown,back_asset:(concealed>0).then(||"back".into()),token_asset:None,
-                tokens:if self.stage.before_play(){None}else{Some(vec![TableToken{instance_id:Some(format!("coins:{}",self.id(i))),asset_id:"coin".into(),label:"钱币".into(),count:Some(s.coins)}])}}
+                tokens:if self.stage.before_play()||s.coins==0{None}else{Some(vec![TableToken{instance_id:Some(format!("coins:{}",self.id(i))),asset_id:"coin".into(),label:"钱币".into(),count:Some(s.coins)}])}}
         }).collect();
         let mut zones=vec![];
         if !self.stage.before_play(){
@@ -97,19 +111,19 @@ impl Board {
             let mut pile=zone("court",TableSlot::Pile,"法庭",vec![back]);pile.count=Some(self.deck.len() as u32);zones.push(pile);
             if self.reform{
                 let mut reserve=zone("reserve",TableSlot::Center,"国库储备金",vec![card("reserve","国库储备金")]);
-                reserve.tokens=Some(vec![TableToken{instance_id:Some("reserve:coins".into()),asset_id:"coin".into(),label:"储备金".into(),count:Some(self.reserve)}]);zones.push(reserve);
+                reserve.tokens=(self.reserve>0).then(||vec![TableToken{instance_id:Some("reserve:coins".into()),asset_id:"coin".into(),label:"储备金".into(),count:Some(self.reserve)}]);zones.push(reserve);
             }
         }
         if let Some(i)=mine {
             let hand:Vec<_>=self.seats[i].hand.iter().map(|c|{
-                let mut face=card(c.role.key(),c.role.name());face.instance_id=Some(c.id.clone());
+                let mut face=card(&self.face(c.role),c.role.name());face.instance_id=Some(c.id.clone());
                 if let Some(o)=offers.iter().find(|o|o.field==Some("card_id") && o.values.contains(&c.id)){face.pick=Some(pick(o,&c.id))}
                 face
             }).collect();
             if !hand.is_empty(){zones.push(zone("hand",TableSlot::Hand,offers.iter().find(|o|o.field==Some("card_id")).map_or("你的势力牌",|o|o.label),hand))}
         }
         for o in offers.iter().filter(|o|o.field==Some("choice")){
-            let choices=o.values.iter().map(|s|{let label=choice_label(s);let mut c=card(s,label);c.caption=Some(label.into());c.pick=Some(pick(o,s));c}).collect();
+            let choices=o.values.iter().map(|s|{let label=choice_label(s);let asset=Role::from_key(s).map_or_else(||String::from(s.as_str()),|r|self.face(r));let mut c=card(&asset,label);c.caption=Some(label.into());c.pick=Some(pick(o,s));c}).collect();
             zones.push(zone(o.key,TableSlot::Choices,o.label,choices));
         }
         let instruction=self.instruction();
@@ -125,9 +139,5 @@ impl Board {
         ProjectedView {room_id:self.room.clone(),viewer_id:v.viewer_id.clone(),phase:self.stage.key().into(),phase_seq:0,round_num:self.turn_no,floor_mode:FloorMode::Sequential,
             active_speaker_id:self.active().map(|i|self.id(i).into()),players:self.seats.iter().map(|s|s.info.clone()).collect(),
             public_state:self.public(),private_state:self.private(v),allowed_actions:offers.iter().map(Offer::allowed).collect(),ui_directives:ui}
-    }
-    pub(crate) fn context(&self,v:&ViewerContext)->Value{
-        json!({"viewer_id":v.viewer_id,"phase":self.stage.key(),"round_num":self.turn_no,"public_state":self.public(),"private_state":self.private(v),
-            "can_act":self.my_seat(v).is_some_and(|i|Some(i)==self.active())})
     }
 }

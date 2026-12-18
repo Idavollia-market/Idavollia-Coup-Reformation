@@ -6,13 +6,21 @@ use serde_json::{Value,json};
 use crate::{cards::{Deed, Role},state::{Board, Stage}};
 
 pub(crate) struct Offer {
-    pub key:&'static str, pub label:&'static str, pub field:Option<&'static str>, pub values:Vec<String>,
+    pub key:&'static str, pub label:&'static str, pub field:Option<&'static str>, pub values:Vec<String>, pub free_text:bool,
 }
 impl Offer {
-    fn button(key:&'static str,label:&'static str)->Self {Self{key,label,field:None,values:vec![]}}
-    fn pick(key:&'static str,label:&'static str,field:&'static str,values:Vec<String>)->Self {Self{key,label,field:Some(field),values}}
+    fn button(key:&'static str,label:&'static str)->Self {Self{key,label,field:None,values:vec![],free_text:false}}
+    fn pick(key:&'static str,label:&'static str,field:&'static str,values:Vec<String>)->Self {Self{key,label,field:Some(field),values,free_text:false}}
     fn select(key:&'static str,label:&'static str,values:&[&str])->Self {Self::pick(key,label,"choice",values.iter().map(|s|String::from(*s)).collect())}
+    fn speak()->Self {Self{key:"speak",label:"公开发言",field:None,values:vec![],free_text:true}}
     pub(crate) fn allowed(&self)->AllowedAction {
+        if self.free_text {
+            return AllowedAction {
+                action_type: self.key.into(),
+                label: self.label.into(),
+                payload_schema: json!({"type":"object","x-channel":"turn","properties":{"content":{"title":self.label,"type":"string","minLength":1,"maxLength":400}},"required":["content"],"additionalProperties":false}),
+            };
+        }
         let mut properties=json!({});let mut required=vec![];
         if let Some(field)=self.field {
             properties[field]=json!({"title":self.label,"type":"string","enum":self.values});
@@ -22,7 +30,11 @@ impl Offer {
     }
     pub(crate) fn first(&self)->GameAction {
         let mut payload=json!({});
-        if let Some(field)=self.field {payload[field]=json!(self.values[0])}
+        if self.free_text {
+            payload["content"]=json!("我准备继续行动。");
+        } else if let Some(field)=self.field {
+            payload[field]=json!(self.values[0]);
+        }
         GameAction{action_type:self.key.into(),payload,client_req_id:None,expected_phase_seq:None}
     }
 }
@@ -64,8 +76,11 @@ impl Board {
     pub(crate) fn offers(&self,by:usize)->Vec<Offer>{
         if self.active()!=Some(by){return vec![]}
         use Stage::*;
-        match self.stage{
-            Mode=>vec![Offer::select("mode","选择玩法",&["classic","reformation","custom_classic","custom_reform"])],
+        let mut out = match self.stage{
+            Mode=>vec![
+                Offer::select("mode","选择玩法",&["classic","reformation","custom_classic","custom_reform"]),
+                Offer::button("toggle_artwork",if self.alt_art.is_empty(){"切换替换卡面"}else{"恢复默认卡面"}),
+            ],
             Finance=>vec![Offer::select("finance","选择财政角色",&["duke","bureaucrat","speculator"])],
             Envoy=>vec![Offer::select("envoy","选择外交角色",&["ambassador","inquisitor","jester"])],
             Starter=>self.targets("starter","指定先手（可选上局胜者）",0..self.seats.len()).into_iter().collect(),
@@ -90,7 +105,14 @@ impl Board {
             LendJester{..}=>self.cards_offer(by,"lend","选择一张暗交给弄臣",None).into_iter().collect(),
             Gift=>self.targets("gift","交给另一人 1 币",self.clockwise(by).filter(|&i|self.alive(i))).into_iter().collect(),
             Over=>vec![],
+        };
+        let can_speak = !self.spoken
+            && matches!(self.stage, Turn | Challenge { .. } | Block { .. } | Prove { .. })
+            && !(self.stage == Turn && self.seats[by].coins >= 10);
+        if can_speak {
+            out.push(Offer::speak());
         }
+        out
     }
     /// 未轮到的席位和旁观者没有兜底动作；优先政变，其次收入，确保无人响应也能完局。
     pub(crate) fn fallback(&self,actor:&str)->Option<GameAction>{self.offers(self.index(actor)?).first().map(Offer::first)}
@@ -99,6 +121,22 @@ impl Board {
         if self.active()!=Some(i){return Err("当前没有轮到你行动或响应")}
         let offer=self.offers(i).into_iter().find(|m|m.key==action.action_type).ok_or("当前阶段、费用或牌组不允许这个动作")?;
         let obj=action.payload.as_object().ok_or("动作载荷必须为对象")?;
+        if offer.free_text {
+            if obj.len() != 1 {
+                return Err("公开发言只能包含 content 字段");
+            }
+            let Some(text) = obj.get("content").and_then(Value::as_str) else {
+                return Err("公开发言正文须为文本");
+            };
+            let trimmed = text.trim();
+            if trimmed.is_empty() || text.chars().count() > 400 || text.chars().any(char::is_control) {
+                return Err("公开发言须为 1 至 400 个可见字符");
+            }
+            if self.seats[i].hand.iter().any(|c| text.contains(&c.id)) || text.contains("influence-") {
+                return Err("公开发言不得包含手牌内部编号");
+            }
+            return Ok(());
+        }
         match offer.field {
             None if obj.is_empty()=>Ok(()),
             Some(field) if obj.len()==1 && obj.get(field).and_then(Value::as_str).is_some_and(|s|offer.values.iter().any(|v|v==s))=>Ok(()),

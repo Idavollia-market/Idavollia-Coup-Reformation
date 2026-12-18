@@ -567,6 +567,8 @@ fn influence_loss_traces_the_card_only_in_the_owners_view() {
         );
         let after = g.view(&v);
         assert_eq!(after.public_state["seats"][1]["influence"], 1);
+        assert!(after.public_state.get("role_names").is_none());
+        assert!(after.public_state["alive_ids"].is_array());
         assert!(!serde_json::to_string(&after).unwrap().contains(&c.id));
         let shown = after
             .ui_directives
@@ -608,7 +610,6 @@ fn inspector_sees_the_chosen_role_and_replacement_draw_precedes_the_shuffle() {
         let other_events = other.card("show_card", &other_id);
         for v in [&rival, &spectator] {
             assert_eq!(g.view(v), other.view(v));
-            assert_eq!(g.b.context(v), other.b.context(v));
             let m = g.present(&events, v);
             assert_eq!(m, other.present(&other_events, v));
             assert_eq!(m.cues.len(), 1);
@@ -621,7 +622,6 @@ fn inspector_sees_the_chosen_role_and_replacement_draw_precedes_the_shuffle() {
         let v = g.view(&inspector);
         assert_eq!(v.private_state["last_inspection"]["role"], "contessa");
         assert!(!serde_json::to_string(&v).unwrap().contains(&card.id));
-        assert_eq!(g.b.context(&inspector)["private_state"], v.private_state);
         let m = g.present(&events, &inspector);
         assert!(
             m.cues
@@ -771,7 +771,6 @@ fn new_viewer_or_replay_cannot_see_deck_order_and_privileged_views_remain_read_o
     ] {
         let v = viewer(id, access);
         assert_eq!(g.view(&v), swapped.view(&v));
-        assert_eq!(g.b.context(&v), swapped.b.context(&v));
         if access != ViewerAccess::Player {
             assert!(g.view(&v).allowed_actions.is_empty());
         }
@@ -780,7 +779,6 @@ fn new_viewer_or_replay_cannot_see_deck_order_and_privileged_views_remain_read_o
                 if s.info.actor_id != id {
                     for c in &s.hand {
                         assert!(!serde_json::to_string(&g.view(&v)).unwrap().contains(&c.id));
-                        assert!(!g.b.context(&v).to_string().contains(&c.id));
                     }
                 }
             }
@@ -867,7 +865,7 @@ fn public_negotiation_keeps_the_decision_with_the_same_player() {
         .into_iter()
         .find(|a| a.action_type == "speak")
         .unwrap();
-    assert_eq!(offer.payload_schema["x-channel"], "public");
+    assert_eq!(offer.payload_schema["x-channel"], "turn");
     assert!(!g.is_legal("p2", "speak", json!({"content":"我还没接麦。"})));
     for bad in [
         json!({"content":" "}),

@@ -1,6 +1,6 @@
 //! 法庭、席位与回合状态。保存待完成的响应，使断线恢复和复盘能从同一步继续。
 
-use alloc::{format, string::String, vec, vec::Vec};
+use alloc::{collections::BTreeMap, format, string::String, vec, vec::Vec};
 use plugin_sdk::{abi::*, PluginRng};
 use serde::{Serialize, Deserialize};
 use serde_json::{json, Value};
@@ -20,7 +20,7 @@ pub(crate) struct Seat {
 pub(crate) struct Inspection { pub target: usize, pub role: Role, pub turn: u32 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
-pub(crate) struct Declaration { pub deed: Deed, pub target: Option<usize> }
+pub(crate) struct Declaration { pub deed: Deed, pub target: Option<usize>, #[serde(default)] pub advance: u32 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) enum Claim { Action, Block { by: usize, role: Role } }
@@ -59,6 +59,10 @@ pub(crate) struct Board {
     // 仅裁判记录被检视的是哪张实体牌；判官只得到角色，不取得实体编号。
     pub inspected_card: Option<String>,
     pub last: String,
+    #[serde(default)]
+    pub alt_art: BTreeMap<Role, u8>,
+    #[serde(default)]
+    pub spoken: bool,
 }
 
 impl Board {
@@ -67,7 +71,13 @@ impl Board {
             info: PlayerSeatView { actor_id:p.id, seat_no:p.seat_no, display_name:p.display_name },
             coins:0, reformist:false, hand:vec![], lost:vec![], last_inspection:None,
         }).collect();
-        Self {room,seats,stage:Stage::Mode,turn:0,turn_no:1,reform:false,finance:Role::Duke,envoy:Role::Ambassador,reserve:0,deck:vec![],pending:None,inspected_card:None,last:"开局前选择法庭规则。".into()}
+        Self {room,seats,stage:Stage::Mode,turn:0,turn_no:1,reform:false,finance:Role::Duke,envoy:Role::Ambassador,reserve:0,deck:vec![],pending:None,inspected_card:None,last:"开局前选择法庭规则。".into(),alt_art:BTreeMap::new(),spoken:false}
+    }
+    pub(crate) fn face(&self, role: Role) -> String {
+        match self.alt_art.get(&role) {
+            Some(v) => format!("{}_alt_{v}", role.key()),
+            None => role.key().into(),
+        }
     }
     pub(crate) fn decode(data: Value) -> Result<Self, AbiError> { serde_json::from_value(data).map_err(|_| AbiError::new("invalid_state","无法读取政变对局")) }
     pub(crate) fn encode(&self) -> Result<Value, AbiError> { serde_json::to_value(self).map_err(|_| AbiError::new("invalid_state","无法保存政变对局")) }

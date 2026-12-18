@@ -3,12 +3,13 @@
 use alloc::string::String;
 use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Role { Duke, Captain, Assassin, Contessa, Ambassador, Inquisitor, Jester, Bureaucrat, Speculator }
 
 impl Role {
     pub(crate) const ALL: [Self; 9] = [Self::Duke, Self::Captain, Self::Assassin, Self::Contessa, Self::Ambassador, Self::Inquisitor, Self::Jester, Self::Bureaucrat, Self::Speculator];
+    pub(crate) const ALTERNATES: [(Self, u8); 6] = [(Self::Duke, 5), (Self::Captain, 5), (Self::Assassin, 5), (Self::Contessa, 5), (Self::Ambassador, 5), (Self::Inquisitor, 6)];
     pub(crate) fn key(self) -> &'static str {
         match self { Self::Duke=>"duke",Self::Captain=>"captain",Self::Assassin=>"assassin",Self::Contessa=>"contessa",Self::Ambassador=>"ambassador",Self::Inquisitor=>"inquisitor",Self::Jester=>"jester",Self::Bureaucrat=>"bureaucrat",Self::Speculator=>"speculator" }
     }

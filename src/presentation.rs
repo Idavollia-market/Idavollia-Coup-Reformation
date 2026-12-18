@@ -20,7 +20,28 @@ pub(crate) fn project(viewer:&ViewerContext,events:&[GameEvent])->Option<Present
                 batch.push(CueBuilder::new(MotionKind::Move).from(from).to(BoardAnchor::instance(slot))
                     .subject(MotionSubject::asset(role.key(),Some(role.name().into()))).face(CardFace::Up).title("失去势力")).next_group();
             }
-            "card_lent"|"card_shown_privately"=>{
+            "card_returned"=>{
+                let own_id=if viewer.access==ViewerAccess::Player && viewer.viewer_id==actor {
+                    events.iter().find(|x|x.event_type=="return_origin" && x.actor_id.as_deref()==Some(actor)).and_then(|x|x.payload["card_id"].as_str())
+                }else{None};
+                let from=own_id.map(BoardAnchor::instance).unwrap_or_else(||BoardAnchor::seat(actor));
+                batch.push(CueBuilder::new(MotionKind::Move).from(from).to(BoardAnchor::pile("court"))
+                    .subject(MotionSubject::asset("back",Some("暗洗回法庭".into()))).face(CardFace::Down)).next_group();
+            }
+            "card_lent"=>{
+                let to_id=p["to"].as_str()?;
+                let from_card=if viewer.access==ViewerAccess::Player && viewer.viewer_id==actor {
+                    events.iter().find(|x|x.event_type=="card_lent_origin" && x.actor_id.as_deref()==Some(actor)).and_then(|x|x.payload["card_id"].as_str())
+                }else{None};
+                let to_card=if viewer.access==ViewerAccess::Player && viewer.viewer_id==to_id {
+                    events.iter().find(|x|x.event_type=="influence_received" && x.actor_id.as_deref()==Some(to_id)).and_then(|x|x.payload["card_id"].as_str())
+                }else{None};
+                let from=from_card.map(BoardAnchor::instance).unwrap_or_else(||BoardAnchor::seat(actor));
+                let to=to_card.map(BoardAnchor::instance).unwrap_or_else(||BoardAnchor::seat(to_id));
+                batch.push(CueBuilder::new(MotionKind::Move).from(from).to(to)
+                    .subject(MotionSubject::asset("back",Some("暗交势力牌".into()))).face(CardFace::Down)).next_group();
+            }
+            "card_shown_privately"=>{
                 batch.push(CueBuilder::new(MotionKind::Move).from(BoardAnchor::seat(actor)).to(BoardAnchor::seat(p["to"].as_str()?))
                     .subject(MotionSubject::asset("back",Some("暗交势力牌".into()))).face(CardFace::Down)).next_group();
             }

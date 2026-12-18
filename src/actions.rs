@@ -10,10 +10,29 @@ impl Board {
     pub(crate) fn apply(&mut self, action:&GameAction,rng:&mut impl PluginRng,ev:&mut Vec<NewEvent>){
         let actor=self.active().expect("终局拒绝提交");
         let key=action.action_type.as_str();
+        if key=="speak" {
+            self.spoken=true;
+            let content=action.payload["content"].as_str().unwrap_or("").trim();
+            ev.push(NewEvent{event_type:"player_spoke".into(),actor_id:Some(self.id(actor).into()),payload:json!({"content":content}),visibility:VisibilityScope::Public});
+            return;
+        }
+        self.spoken=false;
         let pick=action.payload["choice"].as_str().unwrap_or("");
         let card_id=action.payload["card_id"].as_str().unwrap_or("");
         let target=action.payload["target_id"].as_str().and_then(|id|self.index(id));
         match self.stage {
+            Stage::Mode if key=="toggle_artwork"=>{
+                if self.alt_art.is_empty() {
+                    for (r,n) in Role::ALTERNATES {
+                        let v=1+rng.gen_range_usize(0..usize::from(n)) as u8;
+                        self.alt_art.insert(r,v);
+                    }
+                    ev.push(self.public_event("artwork_toggled",actor,json!({"alternate":true}),"已切换为替换卡面。".into()));
+                } else {
+                    self.alt_art.clear();
+                    ev.push(self.public_event("artwork_toggled",actor,json!({"alternate":false}),"已恢复默认卡面。".into()));
+                }
+            }
             Stage::Mode=>{
                 self.reform=matches!(pick,"reformation"|"custom_reform");
                 self.envoy=if self.reform{Role::Inquisitor}else{Role::Ambassador};
@@ -41,8 +60,15 @@ impl Board {
             }
             Stage::Turn=>{
                 let deed=Deed::ALL.into_iter().find(|d|d.key()==key).unwrap();
-                self.pending=Some(Declaration{deed,target});
                 self.seats[actor].coins-=deed.cost();
+                let advance=match deed {
+                    Deed::Tax|Deed::Patronage=>3,
+                    Deed::Speculate=>self.seats[actor].coins.min(5),
+                    Deed::Embezzle=>core::mem::take(&mut self.reserve),
+                    _=>0,
+                };
+                self.seats[actor].coins+=advance;
+                self.pending=Some(Declaration{deed,target,advance});
                 let dest=target.map(|i|format!("，目标为 {}",self.name(i))).unwrap_or_default();
                 ev.push(self.public_event("declared",actor,json!({"action":deed.key(),"target_id":target.map(|i|self.id(i))}),format!("{} 发动{}{}。",self.name(actor),deed.label(),dest)));
                 if deed.role(self.envoy,self.finance).is_some(){self.challenge_window(Claim::Action,actor,ev)}else{self.block_window(actor,ev)}
@@ -83,19 +109,26 @@ impl Board {
                 }
             }
             Stage::ReturnCourt{left,recipient}=>{
-                let card=self.remove_card(actor,card_id);self.deck.push(card);
+                let card=self.remove_card(actor,card_id);
+                ev.push(self.personal("return_origin",actor,json!({"card_id":card.id})));
+                ev.push(self.public_event("card_returned",actor,json!({}),format!("{} 将一张牌暗洗回法庭。",self.name(actor))));
+                self.deck.push(card);
                 if left>1 {self.stage=Stage::ReturnCourt{left:left-1,recipient}}else{
                     rng.shuffle(&mut self.deck);
                     if let Some(to)=recipient {self.stage=Stage::GiveBack{to}}else{self.finish_turn(ev)}
                 }
             }
             Stage::LendJester{by}=>{
-                let card=self.remove_card(by,card_id);self.receive(self.turn,card,ev);
+                let card=self.remove_card(by,card_id);
+                ev.push(self.personal("card_lent_origin",by,json!({"card_id":card.id})));
+                self.receive(self.turn,card,ev);
                 self.stage=Stage::ReturnCourt{left:1,recipient:Some(by)};
                 ev.push(self.public_event("card_lent",by,json!({"to":self.id(self.turn)}),format!("{} 向弄臣暗交了一张牌。",self.name(by))));
             }
             Stage::GiveBack{to}=>{
-                let card=self.remove_card(actor,card_id);self.receive(to,card,ev);
+                let card=self.remove_card(actor,card_id);
+                ev.push(self.personal("card_lent_origin",actor,json!({"card_id":card.id})));
+                self.receive(to,card,ev);
                 ev.push(self.public_event("card_lent",actor,json!({"to":self.id(to)}),format!("弄臣向 {} 暗交了一张牌。",self.name(to))));
                 self.finish_turn(ev);
             }
@@ -147,7 +180,10 @@ impl Board {
         let who=self.claimant(claim);
         let next=match claim{
             Claim::Action=>{
-                let d=self.declaration().deed;
+                let p=self.declaration();
+                let d=p.deed;
+                self.seats[who].coins-=p.advance;
+                if d==Deed::Embezzle {self.reserve+=p.advance;}
                 self.seats[who].coins+=d.cost();
                 if d==Deed::Speculate {
                     let balance=self.seats[who].coins;self.seats[who].coins=0;self.seats[challenger].coins+=balance;
@@ -185,7 +221,8 @@ impl Board {
         let p=self.declaration();let d=p.deed;let i=self.turn;
         let living_target=p.target.filter(|&j|self.alive(j));
         match d {
-            Income|Aid|Tax=>{self.seats[i].coins+=match d{Income=>1,Aid=>2,_=>3};}
+            Income|Aid=>{self.seats[i].coins+=if d==Income{1}else{2};}
+            Tax|Embezzle|Speculate=>{}
             Coup|Assassinate=>{
                 if let Some(by)=living_target{self.stage=Stage::Loss{by,next:Resume::End};return}
             }
@@ -204,10 +241,8 @@ impl Board {
                 self.reserve+=d.cost();let j=p.target.unwrap_or(i);self.seats[j].reformist=!self.seats[j].reformist;
                 ev.push(self.public_event("converted",i,json!({"target_id":self.id(j),"reformist":self.seats[j].reformist}),format!("{} 翻转了阵营牌。",self.name(j))));
             }
-            Embezzle=>{self.seats[i].coins+=core::mem::take(&mut self.reserve);}
             Juggle if self.living().count()>1=>{self.start_juggle(living_target,ev);return}
-            Patronage=>{self.seats[i].coins+=3;if self.living().count()>1{self.stage=Stage::Gift;return}}
-            Speculate=>{self.seats[i].coins+=self.seats[i].coins.min(5);}
+            Patronage=>{if self.living().count()>1{self.stage=Stage::Gift;return}}
             Exchange|Juggle=>{}
         }
         self.finish_turn(ev);
