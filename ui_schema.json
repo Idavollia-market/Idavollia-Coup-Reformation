@@ -101,9 +101,6 @@
   },
   "components": [
     {
-      "component": "action_bar"
-    },
-    {
       "component": "target_selector",
       "action_types": [
         "starter",

@@ -132,7 +132,6 @@ impl Board {
     pub(crate) fn project(&self,v:&ViewerContext)->ProjectedView {
         let mine=self.my_seat(v);let offers=mine.map(|i|self.offers(i)).unwrap_or_default();
         let mut ui=vec![];
-        if !offers.is_empty(){ui.push(UiDirective::ActionBar)}
         for o in offers.iter().filter(|o|o.field==Some("target_id")){ui.push(UiDirective::TargetSelector{action_type:o.key.into(),target_ids:o.values.clone(),min_targets:1,max_targets:1,confirm:true})}
         if let Some(i)=mine{ui.push(UiDirective::SecretDrawer{entries:self.secrets(i),press_to_reveal:true})}else if Self::privileged(v){ui.push(UiDirective::SecretDrawer{entries:(0..self.seats.len()).flat_map(|i|self.secrets(i)).collect(),press_to_reveal:false})}
         ui.push(self.scene(mine,&offers));

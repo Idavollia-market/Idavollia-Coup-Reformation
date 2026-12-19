@@ -1,7 +1,7 @@
 schema_version: "1.2"
 plugin_id: "coup_reformation"
 name: "政变：改革"
-version: "0.2.1"
+version: "0.2.2"
 engine_api_version: "^2.0"
 author: "AI Tabletop Engine contributors"
 license: "插件代码 MIT；游戏与原版美术归各自权利人"

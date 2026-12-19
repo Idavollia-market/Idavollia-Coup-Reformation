@@ -639,7 +639,7 @@ fn inspector_sees_the_chosen_role_and_replacement_draw_precedes_the_shuffle() {
             observer_view
                 .ui_directives
                 .iter()
-                .all(|d| !matches!(d, UiDirective::SecretDrawer { .. } | UiDirective::ActionBar))
+                .all(|d| !matches!(d, UiDirective::SecretDrawer { .. }))
         );
         let replacement = g.act(if replace { "replace" } else { "let_keep" }, json!({}));
         assert_eq!(g.b.seats[1].hand.contains(&card), !replace);
