@@ -1,0 +1,118 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%">
+  <defs>
+    <radialGradient id="velvet" cx=".5" cy=".39" r=".69">
+      <stop stop-color="#a03745"/>
+      <stop offset=".4" stop-color="#822239"/>
+      <stop offset=".78" stop-color="#4b1028"/>
+      <stop offset="1" stop-color="#220f20"/>
+    </radialGradient>
+    <linearGradient id="thread" x2=".8" y2="1">
+      <stop stop-color="#ad6232"/>
+      <stop offset=".25" stop-color="#ffe4a0"/>
+      <stop offset=".53" stop-color="#b4733d"/>
+      <stop offset=".8" stop-color="#ffdb90"/>
+      <stop offset="1" stop-color="#c58c56"/>
+    </linearGradient>
+    <pattern id="weave" width="6" height="4" patternUnits="userSpaceOnUse">
+      <path d="M0 0 3 2 6 0M0 2 3 4 6 2" fill="none" stroke="#ffddb1" stroke-opacity=".06"/>
+    </pattern>
+    <pattern id="brocade" x="50%" width="72" height="88" patternUnits="userSpaceOnUse">
+      <path d="M0 0 72 88M0 88 72 0" stroke="#f5aa74" opacity=".085"/>
+      <path fill="#ffbf75" opacity=".15" d="M36 34q-5 6 0 12 5-6 0-12M35 47q-1-8-7-6 1 5 7 6M37 47q1-8 7-6-1 5-7 6M36 48l2 2-2 3-2-3z"/>
+      <path fill="#f5aa74" opacity=".22" d="M0-4 3 0 0 4-3 0ZM72-4 75 0 72 4 69 0ZM0 84 3 88 0 92-3 88ZM72 84 75 88 72 92 69 88Z"/>
+    </pattern>
+    <radialGradient id="fade">
+      <stop offset=".28" stop-color="white" stop-opacity="0"/>
+      <stop offset=".9" stop-color="white"/>
+    </radialGradient>
+    <mask id="sides"><rect width="100%" height="100%" fill="url(#fade)"/></mask>
+
+    <!-- 四角的扇形金线沿桌沿收束。 -->
+    <g id="corner" fill="none" stroke="url(#thread)">
+      <path stroke-width="2" d="M28 308V250A266 215 0 0 1 294 35H540"/>
+      <path d="M35 284V250A259 208 0 0 1 294 42H394"/>
+      <g transform="translate(123 109) rotate(-37)" stroke="#f8c881">
+        <path d="M-94 25Q-58 3-29 1L0-17 29 1Q58 3 94 25L29 9 0 36-29 9Z" fill="#50162a" stroke-width="1.6"/>
+        <path d="M-28 5 0 26 28 5M-66 23-31 16 0 46 31 16 66 23"/>
+        <path d="M0-9 16 4 0 17-16 4Z" stroke-width="2"/>
+        <path fill="#ffd98d" stroke="none" d="M0-5 3 2 10 4 3 6 0 13-3 6-10 4-3 2ZM0 51 3 56 0 61-3 56Z"/>
+      </g>
+      <path fill="#f4c781" stroke="none" d="M287 42l23-3 54 3-54 3zM416 35l14-5 14 5-14 5zM28 299l4 9-4 9-4-9zM35 227l3 15-3 35-3-35z"/>
+    </g>
+
+    <!-- 月桂叶沿同一圆弧交错排列。 -->
+    <g id="sprig" fill="#f4bd74">
+      <path d="M0 154Q6 163 30 157Q17 153 0 154M5 151Q16 150 25 134Q10 137 5 151"/>
+      <path d="M1 155Q11 160 24 158M7 150L20 139" stroke="#772336" fill="none"/>
+    </g>
+    <g id="branch">
+      <path d="M-17 152A153 153 0 0 0 77-132" stroke="#f4bd74" stroke-width="1.6" fill="none"/>
+      <use href="#sprig" transform="rotate(-8)"/>
+      <use href="#sprig" transform="rotate(-19)"/>
+      <use href="#sprig" transform="rotate(-30)"/>
+      <use href="#sprig" transform="rotate(-41)"/>
+      <use href="#sprig" transform="rotate(-52)"/>
+      <use href="#sprig" transform="rotate(-63)"/>
+      <use href="#sprig" transform="rotate(-74)"/>
+      <use href="#sprig" transform="rotate(-85)"/>
+      <use href="#sprig" transform="rotate(-96)"/>
+      <use href="#sprig" transform="rotate(-107)"/>
+      <use href="#sprig" transform="rotate(-118)"/>
+      <use href="#sprig" transform="rotate(-129)"/>
+      <use href="#sprig" transform="rotate(-140)"/>
+      <path fill="#f4bd74" d="M80-130Q63-146 44-146Q61-131 80-130"/>
+    </g>
+    <g id="wing" stroke="#ffcd80" fill="none">
+      <path d="M172 0H444M174-10H220L235 5H274L284-5H308M174 10H220L235-5H274L284 5H308"/>
+      <path fill="#ffcf84" stroke="none" d="M166 0 180-5 215 0 180 5ZM245 0 254-4 263 0 254 4ZM328 0 345-3 455 0 345 3Z"/>
+      <path d="M183-16 204-16 211-10M183 16 204 16 211 10M311 0 320-6 329 0 320 6Z"/>
+    </g>
+  </defs>
+
+  <rect width="100%" height="100%" fill="url(#velvet)"/>
+  <rect width="100%" height="100%" fill="url(#brocade)" mask="url(#sides)"/>
+  <rect width="100%" height="100%" fill="url(#weave)"/>
+  <!-- 桌毡随容器铺满，纹章独立等比缩放，避免宽屏裁去上下花纹。 -->
+  <svg id="inlay" width="100%" height="100%" viewBox="0 0 1600 960" preserveAspectRatio="none">
+    <g opacity=".94">
+      <use href="#corner"/>
+      <use href="#corner" transform="translate(1600 0) scale(-1 1)"/>
+      <use href="#corner" transform="translate(0 960) scale(1 -.86)"/>
+      <use href="#corner" transform="translate(1600 960) scale(-1 -.86)"/>
+    </g>
+  </svg>
+  <style>
+    /* 窄桌将行动提示移到手牌上方，法庭也随之上移。 */
+    @media (max-width: 640px) {
+      #court { transform: translateY(-7.5%); }
+    }
+    @media (max-width: 480px) {
+      #inlay { opacity: .6; }
+      #court {
+        transform-origin: 50% 37.5%;
+        transform: translateY(-5%) scale(1.65);
+        opacity: .72;
+      }
+    }
+    @media (max-width: 350px) {
+      #court { transform: translateY(-5%) scale(2.15); }
+    }
+  </style>
+  <svg id="court" x="4%" y="11.5%" width="92%" height="52%" viewBox="-480 -200 960 400">
+    <g opacity=".59">
+      <use href="#branch"/>
+      <use href="#branch" transform="scale(-1 1)"/>
+      <use href="#wing"/>
+      <use href="#wing" transform="scale(-1 1)"/>
+      <g fill="none" stroke="#f4bd74">
+        <circle r="125" stroke-width="2"/>
+        <circle r="120"/>
+        <circle r="116" stroke-dasharray="1 5" stroke-width="2"/>
+        <circle r="107" stroke-dasharray="1 6" stroke-width="9" opacity=".65"/>
+        <path d="M-31-137-38-163-16-151 0-175 16-151 38-163 31-137ZM-30-132H30" stroke-width="2"/>
+        <path d="M-52 165 0 155 52 165 0 161Z"/>
+      </g>
+      <path fill="#ffd28b" d="M0-164 7-151 0-142-7-151ZM0 150 10 159 0 174-10 159Z"/>
+    </g>
+  </svg>
+</svg>

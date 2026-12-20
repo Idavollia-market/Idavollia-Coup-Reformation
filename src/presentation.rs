@@ -10,6 +10,22 @@ pub(crate) fn project(viewer:&ViewerContext,events:&[GameEvent])->Option<Present
     for e in events{
         let Some(actor)=e.actor_id.as_deref() else {continue};
         let p=&e.payload;
+        // 判定独立成拍，避免遮住紧随其后的自证飞牌。
+        let title = match e.event_type.as_str() {
+            "declared" if p["challengeable"] == true => Some("行动宣称"),
+            "declared" => Some("行动宣告"),
+            "block_claimed" => Some("阻止宣称"),
+            "challenged" => Some("提出质疑"),
+            "challenge_won" => Some("质疑成立"),
+            "claim_proved" => Some("自证成功"),
+            "blocked" => Some("阻止生效"),
+            _ => None,
+        };
+        if e.visibility == VisibilityScope::Public {
+            if let (Some(title), Some(text)) = (title, p["summary"].as_str()) {
+                batch.push(CueBuilder::new(MotionKind::Phase).title(title).detail(text).hold_ms(1600)).next_group();
+            }
+        }
         match e.event_type.as_str(){
             "influence_lost"=>{
                 let role=Role::from_key(p["role"].as_str()?)?;let slot=p["slot"].as_str()?;

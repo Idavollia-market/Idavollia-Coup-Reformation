@@ -17,6 +17,7 @@ impl Board {
             return;
         }
         self.spoken=false;
+        let start=ev.len();
         let pick=action.payload["choice"].as_str().unwrap_or("");
         let card_id=action.payload["card_id"].as_str().unwrap_or("");
         let target=action.payload["target_id"].as_str().and_then(|id|self.index(id));
@@ -34,6 +35,7 @@ impl Board {
                 }
             }
             Stage::Turn=>{
+                self.ruling.clear();
                 let deed=Deed::ALL.into_iter().find(|d|d.key()==key).unwrap();
                 self.seats[actor].coins-=deed.cost();
                 let advance=match deed {
@@ -44,21 +46,22 @@ impl Board {
                 };
                 self.seats[actor].coins+=advance;
                 self.pending=Some(Declaration{deed,target,advance});
-                let dest=target.map(|i|format!("，目标为 {}",self.name(i))).unwrap_or_default();
-                ev.push(self.public_event("declared",actor,json!({"action":deed.key(),"target_id":target.map(|i|self.id(i))}),format!("{} 发动{}{}。",self.name(actor),deed.label(),dest)));
-                if deed.role(self.envoy,self.finance).is_some(){self.challenge_window(Claim::Action,actor,ev)}else{self.block_window(actor,ev)}
+                let challengeable=deed.role(self.envoy,self.finance).is_some();
+                ev.push(self.public_event("declared",actor,json!({"action":deed.key(),"target_id":target.map(|i|self.id(i)),"challengeable":challengeable}),format!("{}。",self.claim_text(Claim::Action))));
+                if challengeable{self.challenge_window(Claim::Action,actor,ev)}else{self.block_window(actor,ev)}
             }
             Stage::Challenge{claim,by}=>{
                 if key=="pass" {self.challenge_window(claim,by,ev)} else {
                     self.stage=Stage::Prove{claim,challenger:by};
-                    ev.push(self.public_event("challenged",by,json!({"claimant":self.id(self.claimant(claim))}),format!("{} 提出质疑。",self.name(by))));
+                    ev.push(self.public_event("challenged",by,json!({"claimant":self.id(self.claimant(claim))}),format!("{}。",self.challenge_text(claim,by))));
                 }
             }
             Stage::Block{by}=>{
                 if key=="pass"{self.block_window(by,ev)}else{
                     let role=Role::from_key(pick).unwrap();
-                    ev.push(self.public_event("block_claimed",by,json!({"role":role.key()}),format!("{} 声称以{}阻止行动。",self.name(by),role.name())));
-                    self.challenge_window(Claim::Block{by,role},by,ev);
+                    let claim=Claim::Block{by,role};
+                    ev.push(self.public_event("block_claimed",by,json!({"role":role.key()}),format!("{}。",self.claim_text(claim))));
+                    self.challenge_window(claim,by,ev);
                 }
             }
             Stage::Prove{claim,challenger}=>{
@@ -134,7 +137,23 @@ impl Board {
             }
             Stage::Over=>unreachable!("终局无动作"),
         }
-        if let Some(summary)=ev.iter().rev().filter(|e|e.visibility==VisibilityScope::Public).find_map(|e|e.payload["summary"].as_str()) {self.last=summary.into()}
+        // 只从本步的公开事件提取牌桌文案，私密收牌、检视和玩家发言均不参与。
+        for e in &ev[start..] {
+            if e.visibility != VisibilityScope::Public { continue }
+            let Some(summary) = e.payload["summary"].as_str() else { continue };
+            self.last = summary.into();
+            match e.event_type.as_str() {
+                "challenge_won" | "claim_proved" => self.ruling = summary.into(),
+                "blocked" if self.ruling.is_empty() => self.ruling = summary.into(),
+                "blocked" => self.ruling.push_str("行动被阻止。"),
+                "influence_lost" if self.stage == Stage::Over => {
+                    if let Some(role) = e.payload["role"].as_str().and_then(Role::from_key) {
+                        self.ruling.push_str(&format!("{} 翻开{}，被流放。", self.name(actor), role.name()));
+                    }
+                }
+                _ => {}
+            }
+        }
     }
 
     fn challenge_window(&mut self,claim:Claim,after:usize,ev:&mut Vec<NewEvent>){
@@ -173,7 +192,7 @@ impl Board {
         let n=cards.len();
         let roles:Vec<_>=cards.iter().map(|c|c.role).collect();
         let names:Vec<_>=roles.iter().map(|r|r.name()).collect();
-        ev.push(self.public_event("claim_proved",owner,json!({"roles":roles,"challenger":self.id(challenger)}),format!("{} 展示{}自证，然后重新抽牌。",self.name(owner),names.join("、"))));
+        ev.push(self.public_event("claim_proved",owner,json!({"roles":roles,"challenger":self.id(challenger)}),format!("{} 展示{}自证并补牌，{} 质疑失败。",self.name(owner),names.join("、"),self.name(challenger))));
         self.deck.extend(cards);rng.shuffle(&mut self.deck);
         for _ in 0..n {self.draw(owner,ev)}
         self.stage=Stage::Loss{by:challenger,next:if claim==Claim::Action{Resume::OfferBlock}else{Resume::BlockHolds}};

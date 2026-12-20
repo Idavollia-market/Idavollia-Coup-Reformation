@@ -304,6 +304,158 @@ fn charges_and_targets_are_checked_by_the_same_rules_as_the_table() {
 }
 
 #[test]
+fn the_table_keeps_the_public_claim_across_passes_and_names_the_challenger() {
+    let mut g = Game::classic();
+    g.arrange(&[[Duke, Captain], [Contessa, Duke], [Assassin, Ambassador]]);
+    g.b.seats[0].coins = 3;
+    let declared = g.target("assassinate", "p2");
+    let audience = viewer("audience", ViewerAccess::Spectator);
+    let claim = "1 号 声称是刺客，要支付 3 币刺杀 2 号";
+    let label = format!("质疑窗口 · {claim}");
+    for v in [viewer("p1", ViewerAccess::Player), viewer("p2", ViewerAccess::Player), audience.clone()] {
+        let cues = g.present(&declared, &v).cues;
+        assert_eq!(cues.len(), 1);
+        assert_eq!(cues[0].kind, MotionKind::Phase);
+        assert_eq!(cues[0].title.as_deref(), Some("行动宣称"));
+        assert_eq!(cues[0].detail, Some(format!("{claim}。")));
+        assert_eq!(g.view(&v).public_state["phase_label"], label);
+    }
+    g.act("speak", json!({"content":"让我想想"}));
+    assert!(g.act("pass", json!({})).is_empty());
+    g.b = Board::decode(g.b.encode().unwrap()).unwrap();
+    assert_eq!(g.view(&audience).public_state["phase_label"], label);
+    let challenge = g.act("challenge", json!({}));
+    let text = format!("3 号 提出质疑 · {claim}");
+    let cues = g.present(&challenge, &audience).cues;
+    assert_eq!(cues[0].title.as_deref(), Some("提出质疑"));
+    assert_eq!(cues[0].detail, Some(format!("{text}。")));
+    assert_eq!(g.view(&audience).public_state["phase_label"], text);
+    g.act("concede", json!({}));
+    let outcome = g.view(&audience).public_state["phase_label"].clone();
+    assert!(outcome.as_str().unwrap().contains("认败"));
+    assert!(!outcome.as_str().unwrap().contains("提出质疑"));
+}
+
+#[test]
+fn block_challenge_identifies_the_blocker_and_not_the_initial_claimant() {
+    let mut g = Game::setup(2, false, Duke, Ambassador, 81);
+    let audience = viewer("audience", ViewerAccess::Spectator);
+    g.b.seats[0].coins = 3;
+    g.target("assassinate", "p2");
+    g.pass_claim();
+    assert!(g.view(&audience).public_state["phase_label"].as_str().unwrap().contains("刺杀 2 号"));
+    let block = g.pick("block", "contessa");
+    let claim = "2 号 声称以女爵阻止 1 号 的刺杀";
+    assert_eq!(g.present(&block, &audience).cues[0].title.as_deref(), Some("阻止宣称"));
+    assert_eq!(g.view(&audience).public_state["phase_label"], format!("质疑窗口 · {claim}"));
+    let challenge = g.act("challenge", json!({}));
+    assert_eq!(g.present(&challenge, &audience).cues[0].detail, Some(format!("1 号 提出质疑 · {claim}。")));
+    assert_eq!(g.view(&audience).public_state["phase_label"], format!("1 号 提出质疑 · {claim}"));
+}
+
+#[test]
+fn declarations_distinguish_regular_actions_and_negative_claims() {
+    let mut g = Game::setup(2, true, Bureaucrat, Inquisitor, 27);
+    let audience = viewer("audience", ViewerAccess::Spectator);
+    let convert = g.act("convert_self", json!({}));
+    let cues = g.present(&convert, &audience).cues;
+    assert_eq!(cues[0].title.as_deref(), Some("行动宣告"));
+    assert_eq!(cues[1].kind, MotionKind::Flip);
+    let embezzle = g.act("embezzle", json!({}));
+    let cues = g.present(&embezzle, &audience).cues;
+    assert_eq!(cues[0].title.as_deref(), Some("行动宣称"));
+    assert!(cues[0].detail.as_ref().unwrap().contains("声称没有官僚"));
+    g.act("challenge", json!({}));
+    assert!(g.view(&audience).public_state["phase_label"].as_str().unwrap().contains("没有官僚"));
+}
+
+#[test]
+fn concession_survives_the_last_flip_and_victory_in_every_public_view() {
+    let mut g = Game::setup(2, false, Duke, Ambassador, 81);
+    g.arrange(&[[Captain, Duke], [Contessa, Duke]]);
+    g.b.seats[1].coins = 3;
+    g.b.turn = 1;
+    let lost = g.b.seats[1].hand.pop().unwrap();
+    g.b.seats[1].lost.push(lost);
+    g.target("assassinate", "p1");
+    g.act("challenge", json!({}));
+    let events = g.act("concede", json!({}));
+    let viewers = [
+        viewer("p1", ViewerAccess::Player),
+        viewer("p2", ViewerAccess::Player),
+        viewer("audience", ViewerAccess::Spectator),
+        viewer("replay", ViewerAccess::AuthorizedReplay),
+    ];
+    let ruling = "2 号 认败，1 号 的质疑成立";
+    for v in &viewers {
+        let view = g.view(v);
+        let motion = g.present(&events, v);
+        assert_eq!(motion.cues.len(), 1);
+        assert_eq!(motion.cues[0].kind, MotionKind::Phase);
+        assert_eq!(motion.cues[0].detail.as_deref(), Some("2 号 认败，1 号 的质疑成立。"));
+        assert!(view.public_state["phase_label"].as_str().unwrap().contains(ruling));
+        assert!(!view.public_state["phase_label"].as_str().unwrap().contains("女爵"));
+        assert!(view.public_state["summary"].as_str().unwrap().contains("选择一张"));
+    }
+    g.b = Board::decode(g.b.encode().unwrap()).unwrap();
+    g.first_card("lose");
+    for v in &viewers {
+        let view = g.view(v);
+        let summary = view.public_state["summary"].as_str().unwrap();
+        assert!(summary.contains(ruling));
+        assert!(summary.contains("2 号 翻开女爵，被流放"));
+        assert!(summary.contains("1 号 是唯一仍有势力的玩家"));
+        assert_eq!(summary.matches("认败").count(), 1);
+        assert_eq!(view.public_state["last_result"], g.b.victory().unwrap().summary);
+    }
+}
+
+#[test]
+fn next_declaration_clears_the_ruling_but_speech_does_not() {
+    let mut g = Game::classic();
+    let audience = viewer("audience", ViewerAccess::Spectator);
+    g.act("tax", json!({}));
+    g.act("challenge", json!({}));
+    g.act("concede", json!({}));
+    g.first_card("lose");
+    g.act("speak", json!({"content":"轮到我了"}));
+    let label = g.view(&audience).public_state["phase_label"].clone();
+    assert!(label.as_str().unwrap().contains("上轮"));
+    assert!(label.as_str().unwrap().contains("认败"));
+    g.act("income", json!({}));
+    assert!(g.view(&audience).public_state.get("phase_label").is_none());
+    let mut legacy = g.b.encode().unwrap();
+    legacy.as_object_mut().unwrap().remove("ruling");
+    assert!(Board::decode(legacy).unwrap().ruling.is_empty());
+}
+
+#[test]
+fn public_proof_and_block_show_the_ruling_without_revealing_the_redraw() {
+    let mut g = Game::setup(2, false, Duke, Ambassador, 83);
+    g.arrange(&[[Assassin, Captain], [Contessa, Ambassador]]);
+    g.b.seats[0].coins = 3;
+    g.target("assassinate", "p2");
+    g.pass_claim();
+    g.pick("block", "contessa");
+    g.act("challenge", json!({}));
+    let proof = g.first_card("prove");
+    let audience = viewer("audience", ViewerAccess::Spectator);
+    let cues = g.present(&proof, &audience).cues;
+    assert_eq!(cues[0].kind, MotionKind::Phase);
+    assert!(cues[0].detail.as_ref().unwrap().contains("女爵自证"));
+    assert!(cues[0].detail.as_ref().unwrap().contains("1 号 质疑失败"));
+    assert!(cues[0].group < cues[1].group);
+    assert_eq!(cues[1].kind, MotionKind::Move);
+    assert_eq!(cues[2].kind, MotionKind::Shuffle);
+    let blocked = g.first_card("lose");
+    let cues = g.present(&blocked, &audience).cues;
+    assert_eq!(cues.last().unwrap().title.as_deref(), Some("阻止生效"));
+    let label = g.view(&audience).public_state["phase_label"].clone();
+    assert!(label.as_str().unwrap().contains("行动被阻止"));
+    assert!(!label.as_str().unwrap().contains("大使"));
+}
+
+#[test]
 fn a_bluff_can_be_declared_and_a_successful_challenge_refunds_assassination() {
     let mut g = Game::classic();
     g.arrange(&[[Duke, Contessa], [Captain, Assassin]]);

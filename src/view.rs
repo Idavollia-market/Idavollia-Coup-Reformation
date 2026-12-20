@@ -3,7 +3,7 @@
 use alloc::{format, string::String, vec, vec::Vec};
 use plugin_sdk::abi::*;
 use serde_json::{json,Value};
-use crate::{cards::Role,options::Offer,state::{Board,Claim,Stage}};
+use crate::{cards::{Deed,Role},options::Offer,state::{Board,Claim,Stage}};
 
 fn card(asset:&str,label:&str)->TableCard {
     TableCard{asset_id:asset.into(),alt:label.into(),instance_id:None,caption:None,detail:None,detail_placement:None,face_down:false,pick:None}
@@ -23,9 +23,39 @@ fn choice_label(value:&str)->&str{
 }
 
 impl Board {
-    fn claim_text(&self,claim:Claim)->String {
-        let name=self.name(self.claimant(claim));let role=self.claim_role(claim).name();
-        match claim { Claim::Action if self.negative(claim)=>format!("{name} 声称自己没有{role}"),Claim::Action=>format!("{name} 声称自己有{role}"),Claim::Block{..}=>format!("{name} 声称以{role}阻止行动") }
+    // 牌桌标题和公开事件共用同一句宣告。角色仅取自行动规则或公开的阻止选项。
+    pub(crate) fn claim_text(&self, claim: Claim) -> String {
+        let p = self.declaration();
+        let actor = self.name(self.turn);
+        if let Claim::Block { by, role } = claim {
+            let action = match p.deed {
+                Deed::Aid => "外资援助",
+                Deed::Assassinate => "刺杀",
+                Deed::Steal => "偷窃",
+                Deed::Juggle => "骚乱",
+                _ => p.deed.label(),
+            };
+            return format!("{} 声称以{}阻止 {actor} 的{action}", self.name(by), role.name());
+        }
+        let target = p.target.map_or("", |i| self.name(i));
+        let action = match p.deed {
+            Deed::Tax => String::from("征税 3 币"),
+            Deed::Assassinate => format!("支付 3 币刺杀 {target}"),
+            Deed::Steal => format!("向 {target} 偷取至多 2 币"),
+            Deed::Exchange => String::from("交换角色牌"),
+            Deed::Inspect => format!("检视 {target} 的一张牌"),
+            Deed::Juggle => format!("对 {target} 发动骚乱"),
+            Deed::Patronage => String::from("发动共赢"),
+            Deed::Speculate => String::from("发动投机"),
+            Deed::Embezzle => return format!("{actor} 声称没有{}，要挪用全部储备金", self.finance.name()),
+            Deed::Coup => return format!("{actor} 支付 7 币对 {target} 发动政变"),
+            Deed::ConvertOther => return format!("{actor} 支付 2 币转化 {target}"),
+            Deed::Income | Deed::Aid | Deed::ConvertSelf => return format!("{actor} · {}", p.deed.label()),
+        };
+        format!("{actor} 声称是{}，要{action}", self.claim_role(claim).name())
+    }
+    pub(crate) fn challenge_text(&self, claim: Claim, challenger: usize) -> String {
+        format!("{} 提出质疑 · {}", self.name(challenger), self.claim_text(claim))
     }
     fn instruction(&self)->String {
         let by=self.active().map_or("",|i|self.name(i));
@@ -44,11 +74,26 @@ impl Board {
             Stage::InspectDecision=>format!("{by} 在暗屉中查看角色，决定交还或强制更换。"),
             Stage::LendJester{..}=>format!("{by} 选择一张牌暗交给弄臣。"),
             Stage::Gift=>format!("{by} 选择一名其他存活玩家，交给其 1 币。"),
-            Stage::Over=>self.victory().unwrap().summary,
+            Stage::Over=>format!("{}{}",self.ruling,self.victory().unwrap().summary),
         }
     }
     fn intention(&self)->Option<String>{
         self.pending.map(|p|match p.target{Some(j)=>format!("{} → {} · {}",self.name(self.turn),self.name(j),p.deed.label()),None=>format!("{} · {}",self.name(self.turn),p.deed.label())})
+    }
+    // 有行动者时客户端优先显示点选提示，判定放在阶段标题中，保留原有操作提示。
+    fn phase_label(&self) -> Option<String> {
+        let result = self.ruling.trim_end_matches('。');
+        match self.stage {
+            Stage::Challenge { claim, .. } => Some(format!("质疑窗口 · {}", self.claim_text(claim))),
+            Stage::Prove { claim, challenger } => Some(self.challenge_text(claim, challenger)),
+            Stage::Block { .. } if result.is_empty() => Some(format!("阻止窗口 · {}", self.claim_text(Claim::Action))),
+            Stage::Loss { .. } if result.is_empty() => self.intention().map(|p| format!("选择失势牌 · {p}")),
+            _ if result.is_empty() => None,
+            Stage::Loss { .. } => Some(format!("选择失势牌 · {result}")),
+            Stage::Block { .. } => Some(format!("阻止窗口 · {result}")),
+            Stage::Turn => Some(format!("行动回合 · 上轮{result}")),
+            _ => None,
+        }
     }
     fn public(&self)->Value{
         let seats:Vec<_>=self.seats.iter().enumerate().map(|(i,s)| {
@@ -60,7 +105,7 @@ impl Board {
         }).collect();
         let mut data = json!({"seats":seats,"court_count":self.deck.len(),"reformation":self.reform,"treasury_reserve":self.reserve,
             "court_roles":self.roles(),"alive_ids":self.living().map(|i|self.id(i)).collect::<Vec<_>>(),
-            "turn_owner":self.id(self.turn),"summary":self.instruction(),"declaration":self.intention(),"last_result":self.last,"victory":self.victory()});
+            "turn_owner":self.id(self.turn),"summary":self.instruction(),"phase_label":self.phase_label(),"declaration":self.intention(),"last_result":self.last,"victory":self.victory()});
         data.as_object_mut().unwrap().retain(|_, value| !value.is_null() && value != "");
         data
     }

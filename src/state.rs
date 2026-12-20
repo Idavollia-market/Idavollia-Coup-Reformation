@@ -61,6 +61,9 @@ pub(crate) struct Board {
     // 仅裁判记录被检视的是哪张实体牌；判官只得到角色，不取得实体编号。
     pub inspected_card: Option<String>,
     pub last: String,
+    // 最近一次公开判定保留到下一次行动宣告，避免被翻牌、流放或胜利事件覆盖。
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub ruling: String,
     #[serde(default)]
     pub alt_art: BTreeMap<Role, u8>,
     #[serde(default)]
@@ -73,7 +76,7 @@ impl Board {
             info: PlayerSeatView { actor_id:p.id, seat_no:p.seat_no, display_name:p.display_name },
             coins:0, reformist:false, hand:vec![], lost:vec![], last_inspection:None,
         }).collect();
-        Self {room,seats,stage:Stage::Turn,draft:false,turn:0,turn_no:1,reform:false,finance:Role::Duke,envoy:Role::Ambassador,reserve:0,deck:vec![],pending:None,inspected_card:None,last:String::new(),alt_art:BTreeMap::new(),spoken:false}
+        Self {room,seats,stage:Stage::Turn,draft:false,turn:0,turn_no:1,reform:false,finance:Role::Duke,envoy:Role::Ambassador,reserve:0,deck:vec![],pending:None,inspected_card:None,last:String::new(),ruling:String::new(),alt_art:BTreeMap::new(),spoken:false}
     }
     pub(crate) fn face(&self, role: Role) -> String {
         match self.alt_art.get(&role) {

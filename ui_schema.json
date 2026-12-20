@@ -178,7 +178,7 @@
   ],
   "assets": {
     "cover": "assets/cover.webp",
-    "table": "assets/table.webp",
+    "table": "assets/table.svg",
     "images": {
       "dock-surface": "assets/dock/surface.svg",
       "dock-key": "assets/dock/key.svg",
