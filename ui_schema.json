@@ -1,12 +1,7 @@
 {
   "schema_version": "1.2",
   "phase_labels": {
-    "mode": "选择玩法",
-    "finance": "选择财政角色",
-    "envoy": "选择外交角色",
-    "starter": "指定先手",
     "allegiance": "选择起始阵营",
-    "deal": "双人发牌",
     "draft": "秘密轮选",
     "turn": "行动回合",
     "challenge": "质疑窗口",
@@ -28,7 +23,7 @@
         "heading": "准备与获胜",
         "paragraphs": [
           "最后一名仍有暗置势力牌的玩家独自获胜。每席通常起手 2 币、2 张牌，钱币、阵营和翻开的牌始终公开。失去势力时自己选牌翻开，翻完两张即出局，余币归国库。",
-          "指定先手后顺时针行动。2–6 人每个角色 3 张，7–8 人各 4 张，9–10 人各 5 张。双人局先手只有 1 币；可选秘密轮选，双方各从一套五种角色中留一张，其余移出，再从第三套各随机得一张。"
+          "房主在建房时选择法庭玩法、卡面和先手。默认随机先手，随后顺时针行动。2–6 人每个角色 3 张，7–8 人各 4 张，9–10 人各 5 张。双人局先手只有 1 币；可选秘密轮选，双方各从一套五种角色中留一张，其余移出，再从第三套各随机得一张。"
         ]
       },
       {
@@ -99,11 +94,72 @@
       }
     ]
   },
+  "action_dock": {
+    "surface": {
+      "background": "dock-surface",
+      "background_color": "#22151F",
+      "glass": false,
+      "radius": 28
+    },
+    "font": {
+      "family": "serif",
+      "size": 15,
+      "weight": 600,
+      "color": "#FFE8CC",
+      "shadow": "dark"
+    },
+    "button": {
+      "background": "dock-key",
+      "background_color": "#683340",
+      "hover_background": "dock-hover",
+      "pressed_background": "dock-press",
+      "disabled_background": "dock-disabled",
+      "layout": "icon_left",
+      "icon_size": 20,
+      "radius": 22
+    },
+    "actions": {
+      "draft": { "icon": "dock-mask" },
+      "prove": { "icon": "dock-mask" },
+      "prove_absence": { "icon": "dock-mask" },
+      "allegiance": { "icon": "dock-flag" },
+      "exchange": { "icon": "dock-cards" },
+      "show_card": { "icon": "dock-cards" },
+      "coup": { "icon": "dock-crown" },
+      "income": { "icon": "dock-coin" },
+      "tax": { "icon": "dock-coin" },
+      "assassinate": { "icon": "dock-sword" },
+      "challenge": { "icon": "dock-sword" },
+      "block": { "icon": "dock-shield" },
+      "inspect": { "icon": "dock-eye" },
+      "convert_self": { "icon": "dock-trade" },
+      "convert_other": { "icon": "dock-trade" },
+      "pass": {
+        "background": "dock-press",
+        "background_color": "#46222b"
+      }
+    },
+    "confirm": {
+      "background": "dock-confirm",
+      "background_color": "#E9B871",
+      "hover_background": "dock-confirm-hover",
+      "pressed_background": "dock-confirm-press",
+      "disabled_background": "dock-confirm-press",
+      "radius": 22
+    },
+    "cancel": {
+      "background": "dock-press",
+      "background_color": "#22151F",
+      "hover_background": "dock-hover",
+      "pressed_background": "dock-disabled",
+      "disabled_background": "dock-disabled",
+      "radius": 22
+    }
+  },
   "components": [
     {
       "component": "target_selector",
       "action_types": [
-        "starter",
         "coup",
         "assassinate",
         "steal",
@@ -124,6 +180,24 @@
     "cover": "assets/cover.webp",
     "table": "assets/table.webp",
     "images": {
+      "dock-surface": "assets/dock/surface.svg",
+      "dock-key": "assets/dock/key.svg",
+      "dock-hover": "assets/dock/hover.svg",
+      "dock-press": "assets/dock/press.svg",
+      "dock-disabled": "assets/dock/disabled.svg",
+      "dock-confirm": "assets/dock/confirm.svg",
+      "dock-confirm-hover": "assets/dock/confirm-hover.svg",
+      "dock-confirm-press": "assets/dock/confirm-press.svg",
+      "dock-mask": "assets/dock/mask.svg",
+      "dock-art": "assets/dock/art.svg",
+      "dock-flag": "assets/dock/flag.svg",
+      "dock-cards": "assets/dock/cards.svg",
+      "dock-crown": "assets/dock/crown.svg",
+      "dock-coin": "assets/dock/coin.svg",
+      "dock-sword": "assets/dock/sword.svg",
+      "dock-shield": "assets/dock/shield.svg",
+      "dock-eye": "assets/dock/eye.svg",
+      "dock-trade": "assets/dock/trade.svg",
       "ambassador": "assets/ambassador.webp",
       "ambassador_alt_1": "assets/ambassador_alt_1.webp",
       "ambassador_alt_2": "assets/ambassador_alt_2.webp",

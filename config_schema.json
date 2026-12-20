@@ -1,0 +1,150 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "mode",
+    "finance",
+    "envoy",
+    "starter",
+    "draft",
+    "alternate"
+  ],
+  "properties": {
+    "mode": {
+      "title": "法庭玩法",
+      "type": "string",
+      "default": "classic",
+      "oneOf": [
+        {
+          "const": "classic",
+          "title": "经典",
+          "description": "使用公爵与大使，无阵营。"
+        },
+        {
+          "const": "reformation",
+          "title": "改革",
+          "description": "使用公爵与判官，启用阵营与储备金。先手自行选阵营，其他人交替加入。"
+        },
+        {
+          "const": "custom_classic",
+          "title": "自选无阵营",
+          "description": "自行搭配财政与外交角色。"
+        },
+        {
+          "const": "custom_reform",
+          "title": "自选改革",
+          "description": "自行搭配角色，启用储备金，先手自行选阵营，其余人交替加入。"
+        }
+      ]
+    },
+    "finance": {
+      "title": "财政角色",
+      "type": "string",
+      "default": "duke",
+      "oneOf": [
+        {
+          "const": "duke",
+          "title": "公爵",
+          "description": "税收 3 币。"
+        },
+        {
+          "const": "bureaucrat",
+          "title": "官僚",
+          "description": "共赢取得 3 币，并送给另一人 1 币。"
+        },
+        {
+          "const": "speculator",
+          "title": "投机者",
+          "description": "获得等同自己持币量的金币，最多 5 币。"
+        }
+      ]
+    },
+    "envoy": {
+      "title": "外交角色",
+      "type": "string",
+      "default": "ambassador",
+      "oneOf": [
+        {
+          "const": "ambassador",
+          "title": "大使",
+          "description": "可交换角色牌。"
+        },
+        {
+          "const": "inquisitor",
+          "title": "判官",
+          "description": "可检视他人手牌并决定是否强制换牌。"
+        },
+        {
+          "const": "jester",
+          "title": "弄臣",
+          "description": "可发动骚乱。"
+        }
+      ]
+    },
+    "starter": {
+      "title": "先手",
+      "type": "integer",
+      "default": 0,
+      "x-seat": "member",
+      "description": "自动时随机抽取。指定玩家换座后仍为先手，离开后恢复自动。"
+    },
+    "draft": {
+      "type": "boolean",
+      "title": "双人秘密轮选",
+      "description": "关闭时随机发牌。开启时双方各自从五种角色中留一张，再各抽一张。先手 1 币，后手 2 币。",
+      "default": false
+    },
+    "alternate": {
+      "type": "boolean",
+      "title": "替换卡面",
+      "description": "每个支持替换的角色随机选一张卡面，全桌统一。",
+      "default": false
+    }
+  },
+  "x-atp": {
+    "finance": {
+      "activeWhen": {
+        "any": [
+          {
+            "equals": [
+              "mode",
+              "custom_classic"
+            ]
+          },
+          {
+            "equals": [
+              "mode",
+              "custom_reform"
+            ]
+          }
+        ]
+      }
+    },
+    "envoy": {
+      "activeWhen": {
+        "any": [
+          {
+            "equals": [
+              "mode",
+              "custom_classic"
+            ]
+          },
+          {
+            "equals": [
+              "mode",
+              "custom_reform"
+            ]
+          }
+        ]
+      }
+    },
+    "draft": {
+      "activeWhen": {
+        "players": [
+          2,
+          2
+        ]
+      }
+    }
+  }
+}

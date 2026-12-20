@@ -77,15 +77,7 @@ impl Board {
         if self.active()!=Some(by){return vec![]}
         use Stage::*;
         let mut out = match self.stage{
-            Mode=>vec![
-                Offer::select("mode","选择玩法",&["classic","reformation","custom_classic","custom_reform"]),
-                Offer::button("toggle_artwork",if self.alt_art.is_empty(){"切换替换卡面"}else{"恢复默认卡面"}),
-            ],
-            Finance=>vec![Offer::select("finance","选择财政角色",&["duke","bureaucrat","speculator"])],
-            Envoy=>vec![Offer::select("envoy","选择外交角色",&["ambassador","inquisitor","jester"])],
-            Starter=>self.targets("starter","指定先手（可选上局胜者）",0..self.seats.len()).into_iter().collect(),
             Allegiance=>vec![Offer::select("allegiance","选择先手阵营",&["loyalist","reformist"])],
-            Deal=>vec![Offer::select("deal","选择双人发牌方式",&["random_deal","draft_deal"])],
             Draft{..}=>self.cards_offer(by,"draft","秘密保留一张",None).into_iter().collect(),
             Turn=>Deed::ALL.into_iter().filter_map(|d|self.deed_offer(d)).collect(),
             Challenge{..}=>vec![Offer::button("pass","放弃质疑"),Offer::button("challenge","提出质疑")],

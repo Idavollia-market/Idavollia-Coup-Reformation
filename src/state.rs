@@ -30,7 +30,7 @@ pub(crate) enum Resume { End, OfferBlock, BlockHolds, BlockFails { by: usize } }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) enum Stage {
-    Mode, Finance, Envoy, Starter, Allegiance, Deal, Draft { by: usize }, Turn,
+    Allegiance, Draft { by: usize }, Turn,
     Challenge { claim: Claim, by: usize }, Block { by: usize }, Prove { claim: Claim, challenger: usize },
     Loss { by: usize, next: Resume },
     ReturnCourt { left: usize, recipient: Option<usize> }, GiveBack { to: usize },
@@ -38,9 +38,9 @@ pub(crate) enum Stage {
 }
 impl Stage {
     pub(crate) fn key(self) -> &'static str {
-        match self { Self::Mode=>"mode",Self::Finance=>"finance",Self::Envoy=>"envoy",Self::Starter=>"starter",Self::Allegiance=>"allegiance",Self::Deal=>"deal",Self::Draft{..}=>"draft",Self::Turn=>"turn",Self::Challenge{..}=>"challenge",Self::Block{..}=>"block",Self::Prove{..}=>"prove",Self::Loss{..}=>"loss",Self::ReturnCourt{..}=>"exchange",Self::GiveBack{..}=>"give_back",Self::ShowInspector{..}=>"show_inspector",Self::InspectDecision=>"inspect_decision",Self::LendJester{..}=>"lend_jester",Self::Gift=>"gift",Self::Over=>"over" }
+        match self { Self::Allegiance=>"allegiance",Self::Draft{..}=>"draft",Self::Turn=>"turn",Self::Challenge{..}=>"challenge",Self::Block{..}=>"block",Self::Prove{..}=>"prove",Self::Loss{..}=>"loss",Self::ReturnCourt{..}=>"exchange",Self::GiveBack{..}=>"give_back",Self::ShowInspector{..}=>"show_inspector",Self::InspectDecision=>"inspect_decision",Self::LendJester{..}=>"lend_jester",Self::Gift=>"gift",Self::Over=>"over" }
     }
-    pub(crate) fn before_play(self) -> bool { matches!(self,Self::Mode|Self::Finance|Self::Envoy|Self::Starter|Self::Allegiance|Self::Deal|Self::Draft{..}) }
+    pub(crate) fn before_play(self) -> bool { matches!(self,Self::Allegiance|Self::Draft{..}) }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -51,6 +51,8 @@ pub(crate) struct Board {
     pub turn: usize,
     pub turn_no: u32,
     pub reform: bool,
+    #[serde(default)]
+    pub draft: bool,
     pub finance: Role,
     pub envoy: Role,
     pub reserve: u32,
@@ -71,7 +73,7 @@ impl Board {
             info: PlayerSeatView { actor_id:p.id, seat_no:p.seat_no, display_name:p.display_name },
             coins:0, reformist:false, hand:vec![], lost:vec![], last_inspection:None,
         }).collect();
-        Self {room,seats,stage:Stage::Mode,turn:0,turn_no:1,reform:false,finance:Role::Duke,envoy:Role::Ambassador,reserve:0,deck:vec![],pending:None,inspected_card:None,last:"开局前选择法庭规则。".into(),alt_art:BTreeMap::new(),spoken:false}
+        Self {room,seats,stage:Stage::Turn,draft:false,turn:0,turn_no:1,reform:false,finance:Role::Duke,envoy:Role::Ambassador,reserve:0,deck:vec![],pending:None,inspected_card:None,last:String::new(),alt_art:BTreeMap::new(),spoken:false}
     }
     pub(crate) fn face(&self, role: Role) -> String {
         match self.alt_art.get(&role) {

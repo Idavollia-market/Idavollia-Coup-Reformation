@@ -37,7 +37,7 @@ fn init(seats: Vec<RoomPlayer>, seed: u64) -> Result<InitGameOutput, AbiError> {
     CoupReformation.init_game(
         InitGameInput {
             room_id: "court".into(),
-            config: json!({}),
+            config: json!({"starter":1}),
             players: seats,
             rng_seed: seed,
         },
@@ -69,12 +69,12 @@ struct Game {
 }
 
 impl Game {
-    fn new(n: u32, seed: u64) -> Self {
-        let s = init(players(n), seed).unwrap().state;
-        Self {
-            b: Board::decode(s.data).unwrap(),
-            rng: Seed(seed),
-        }
+    fn room(n: u32, seed: u64, config: Value) -> Self {
+        let mut rng = Seed(seed);
+        let out = CoupReformation.init_game(InitGameInput {
+            room_id:"court".into(), players:players(n), config, rng_seed:seed,
+        }, &mut rng).unwrap();
+        Self { b:Board::decode(out.state.data).unwrap(), rng }
     }
     fn state(&self) -> PluginState {
         PluginState {
@@ -125,24 +125,11 @@ impl Game {
         self.card(kind, &id)
     }
     fn setup(n: u32, reform: bool, finance: Role, envoy: Role, seed: u64) -> Self {
-        let mut g = Self::new(n, seed);
-        g.pick(
-            "mode",
-            if reform {
-                "custom_reform"
-            } else {
-                "custom_classic"
-            },
-        );
-        g.pick("finance", finance.key());
-        g.pick("envoy", envoy.key());
-        g.target("starter", "p1");
-        if reform {
-            g.pick("allegiance", "loyalist");
-        }
-        if n == 2 {
-            g.pick("deal", "random_deal");
-        }
+        let mut g = Self::room(n, seed, json!({
+            "mode": if reform { "custom_reform" } else { "custom_classic" },
+            "starter":1, "finance":finance.key(), "envoy":envoy.key()
+        }));
+        if reform { g.pick("allegiance", "loyalist"); }
         g
     }
     fn classic() -> Self {
@@ -275,10 +262,7 @@ fn player_counts_match_the_printed_deck_and_faction_setup() {
 
 #[test]
 fn two_player_draft_uses_three_separate_sets_and_hides_both_choices() {
-    let mut g = Game::new(2, 12);
-    g.pick("mode", "classic");
-    g.target("starter", "p2");
-    g.pick("deal", "draft_deal");
+    let mut g = Game::room(2, 12, json!({"starter":2, "draft":true}));
     assert_eq!((g.b.seats[0].coins, g.b.seats[1].coins), (2, 1));
     assert_eq!(g.b.active(), Some(1));
     for set in [&g.b.seats[0].hand, &g.b.seats[1].hand, &g.b.deck] {
@@ -471,26 +455,9 @@ fn embezzlement_may_be_conceded_or_proved_with_every_live_card() {
 
 #[test]
 fn changing_art_is_optional_and_the_court_uses_one_face_per_role() {
-    let mut g = Game::new(3, 42);
-    let mut repeat = Game::new(3, 42);
-    let state = g.state();
-    let toggle = action("toggle_artwork", json!({}));
-    let changed = CoupReformation
-        .apply_action(
-            ApplyActionInput {
-                state,
-                actor_id: "p1".into(),
-                action: toggle,
-            },
-            &mut Seed(42),
-        )
-        .unwrap();
-    assert!(changed.reenter_phase);
-    assert_eq!(
-        g.act("toggle_artwork", json!({})),
-        repeat.act("toggle_artwork", json!({}))
-    );
-    assert_eq!(changed.state.data, g.b.encode().unwrap());
+    let mut g = Game::room(3, 42, json!({"alternate":true,"starter":1}));
+    let repeat = Game::room(3, 42, json!({"alternate":true,"starter":1}));
+    assert_eq!(g.b.alt_art, repeat.b.alt_art);
     let images: Value = serde_json::from_str(include_str!("../ui_schema.json")).unwrap();
     for (r, n) in Role::ALTERNATES {
         for v in 1..=n {
@@ -499,8 +466,6 @@ fn changing_art_is_optional_and_the_court_uses_one_face_per_role() {
         }
         assert_ne!(g.b.face(r), r.key());
     }
-    g.pick("mode", "classic");
-    g.target("starter", "p1");
     g.arrange(&[[Duke, Duke]]);
     let face = g.b.face(Duke);
     let v = g.view(&viewer("p1", ViewerAccess::Player));
@@ -515,8 +480,7 @@ fn changing_art_is_optional_and_the_court_uses_one_face_per_role() {
     assert!(hand.cards.iter().all(|c| c.asset_id == face));
     assert_ne!(hand.cards[0].instance_id, hand.cards[1].instance_id);
     assert!(!g.is_legal("p1", "toggle_artwork", json!({})));
-    repeat.act("toggle_artwork", json!({}));
-    assert_eq!(repeat.b.face(Duke), "duke");
+    assert_eq!(Game::classic().b.face(Duke), "duke");
 }
 
 #[test]
@@ -590,6 +554,29 @@ fn influence_loss_traces_the_card_only_in_the_owners_view() {
 }
 
 #[test]
+fn opening_hand_references_the_actual_court_and_keeps_card_ids_private() {
+    for g in [
+        Game::classic(),
+        Game::room(2, 12, json!({"mode":"custom_classic","finance":"bureaucrat","envoy":"jester","draft":true})),
+    ] {
+        let spectator = g.view(&viewer("audience", ViewerAccess::Spectator));
+        assert_eq!(spectator.private_state, json!({}));
+        for seat in &g.b.seats {
+            let owner = g.view(&viewer(&seat.info.actor_id, ViewerAccess::Player));
+            assert_eq!(owner.public_state, spectator.public_state);
+            let hand = owner.private_state["hand"].as_array().unwrap();
+            assert_eq!(hand.len(), seat.hand.len());
+            for (entry, card) in hand.iter().zip(&seat.hand) {
+                let index = entry["role_index"].as_u64().unwrap() as usize;
+                assert_eq!(owner.public_state["court_roles"][index], card.role.key());
+                assert_eq!(entry["card_id"], card.id);
+                assert!(!serde_json::to_string(&spectator).unwrap().contains(&card.id));
+            }
+        }
+    }
+}
+
+#[test]
 fn inspector_sees_the_chosen_role_and_replacement_draw_precedes_the_shuffle() {
     for replace in [false, true] {
         let mut g = Game::setup(3, true, Duke, Inquisitor, 89);
@@ -620,7 +607,8 @@ fn inspector_sees_the_chosen_role_and_replacement_draw_precedes_the_shuffle() {
             );
         }
         let v = g.view(&inspector);
-        assert_eq!(v.private_state["last_inspection"]["role"], "contessa");
+        let index = v.private_state["last_inspection"]["role_index"].as_u64().unwrap() as usize;
+        assert_eq!(v.public_state["court_roles"][index], "contessa");
         assert!(!serde_json::to_string(&v).unwrap().contains(&card.id));
         let m = g.present(&events, &inspector);
         assert!(

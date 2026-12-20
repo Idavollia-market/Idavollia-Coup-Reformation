@@ -21,36 +21,11 @@ impl Board {
         let card_id=action.payload["card_id"].as_str().unwrap_or("");
         let target=action.payload["target_id"].as_str().and_then(|id|self.index(id));
         match self.stage {
-            Stage::Mode if key=="toggle_artwork"=>{
-                if self.alt_art.is_empty() {
-                    for (r,n) in Role::ALTERNATES {
-                        let v=1+rng.gen_range_usize(0..usize::from(n)) as u8;
-                        self.alt_art.insert(r,v);
-                    }
-                    ev.push(self.public_event("artwork_toggled",actor,json!({"alternate":true}),"已切换为替换卡面。".into()));
-                } else {
-                    self.alt_art.clear();
-                    ev.push(self.public_event("artwork_toggled",actor,json!({"alternate":false}),"已恢复默认卡面。".into()));
-                }
-            }
-            Stage::Mode=>{
-                self.reform=matches!(pick,"reformation"|"custom_reform");
-                self.envoy=if self.reform{Role::Inquisitor}else{Role::Ambassador};
-                self.stage=if pick.starts_with("custom"){Stage::Finance}else{Stage::Starter};
-                ev.push(self.public_event("mode_chosen",actor,json!({"mode":pick}),if self.reform{"启用改革阵营与国库储备金。".into()}else{"使用无阵营法庭。".into()}));
-            }
-            Stage::Finance=>{self.finance=Role::from_key(pick).unwrap(); self.stage=Stage::Envoy;}
-            Stage::Envoy=>{self.envoy=Role::from_key(pick).unwrap(); self.stage=Stage::Starter;}
-            Stage::Starter=>{
-                self.turn=target.unwrap();
-                if self.reform {self.stage=Stage::Allegiance} else {self.prepare_deal(rng,ev)}
-            }
             Stage::Allegiance=>{
                 let n=self.seats.len();
                 for i in 0..n {self.seats[(self.turn+i)%n].reformist=(pick=="reformist") ^ (i%2==1)}
-                self.prepare_deal(rng,ev);
+                self.deal(self.draft,rng,ev);
             }
-            Stage::Deal=>self.deal(pick=="draft_deal",rng,ev),
             Stage::Draft{by}=>{
                 self.seats[by].hand.retain(|c|c.id==card_id);
                 if by==self.turn {self.stage=Stage::Draft{by:1-by}} else {
@@ -162,9 +137,6 @@ impl Board {
         if let Some(summary)=ev.iter().rev().filter(|e|e.visibility==VisibilityScope::Public).find_map(|e|e.payload["summary"].as_str()) {self.last=summary.into()}
     }
 
-    fn prepare_deal(&mut self,rng:&mut impl PluginRng,ev:&mut Vec<NewEvent>) {
-        if self.seats.len()==2 {self.stage=Stage::Deal}else{self.deal(false,rng,ev)}
-    }
     fn challenge_window(&mut self,claim:Claim,after:usize,ev:&mut Vec<NewEvent>){
         let owner=self.claimant(claim);
         let next=self.clockwise(after).take_while(|&i|i!=owner).find(|&i|self.alive(i));

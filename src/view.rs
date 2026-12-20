@@ -3,7 +3,7 @@
 use alloc::{format, string::String, vec, vec::Vec};
 use plugin_sdk::abi::*;
 use serde_json::{json,Value};
-use crate::{cards::{Card,Role},options::Offer,state::{Board,Claim,Stage}};
+use crate::{cards::Role,options::Offer,state::{Board,Claim,Stage}};
 
 fn card(asset:&str,label:&str)->TableCard {
     TableCard{asset_id:asset.into(),alt:label.into(),instance_id:None,caption:None,detail:None,detail_placement:None,face_down:false,pick:None}
@@ -15,9 +15,12 @@ fn pick(offer:&Offer,value:&str)->TablePick{
     TablePick{action_type:offer.key.into(),field:offer.field.unwrap().into(),value:json!(value),requires:vec![],target_ids:vec![],primary:true,await_drop:None,hint:None,confirm:Some(true)}
 }
 fn choice_label(value:&str)->&str{
-    match value {"classic"=>"经典 · 公爵与大使","reformation"=>"改革 · 阵营与判官","custom_classic"=>"自选角色 · 无阵营","custom_reform"=>"自选角色 · 改革阵营","loyalist"=>"效忠派","reformist"=>"改革派","random_deal"=>"随机发两张","draft_deal"=>"双人秘密轮选",_=>match Role::from_key(value){Some(r)=>r.name(),None=>value}}
+    match value {
+        "loyalist" => "效忠派",
+        "reformist" => "改革派",
+        _ => match Role::from_key(value) { Some(role) => role.name(), None => value },
+    }
 }
-fn private_cards(cards:&[Card])->Vec<Value>{ cards.iter().map(|c|json!({"card_id":c.id,"role":c.role.key()})).collect() }
 
 impl Board {
     fn claim_text(&self,claim:Claim)->String {
@@ -27,12 +30,7 @@ impl Board {
     fn instruction(&self)->String {
         let by=self.active().map_or("",|i|self.name(i));
         match self.stage{
-            Stage::Mode=>"选择经典或改革；自选玩法可替换财政与外交角色。".into(),
-            Stage::Finance=>"选择公爵，或以官僚、投机者替换公爵。".into(),
-            Stage::Envoy=>"选择大使，或以判官、弄臣替换大使。".into(),
-            Stage::Starter=>"指定起始玩家；连局可选上一局胜者。".into(),
             Stage::Allegiance=>format!("{by} 选择自己的阵营，其余席位顺时针交替。"),
-            Stage::Deal=>"双人局先手 1 币，后手 2 币。请选择发牌方式。".into(),
             Stage::Draft{..}=>format!("{by} 从五个角色中秘密保留一个。"),
             Stage::Turn if self.seats[self.turn].coins>=10=>format!("{by} 有至少 10 币，本回合必须政变。"),
             Stage::Turn=>format!("轮到 {by} 行动。角色行动允许虚张声势。"),
@@ -63,22 +61,28 @@ impl Board {
         let mut data = json!({"seats":seats,"court_count":self.deck.len(),"reformation":self.reform,"treasury_reserve":self.reserve,
             "court_roles":self.roles(),"alive_ids":self.living().map(|i|self.id(i)).collect::<Vec<_>>(),
             "turn_owner":self.id(self.turn),"summary":self.instruction(),"declaration":self.intention(),"last_result":self.last,"victory":self.victory()});
-        if self.stage == Stage::Mode {
-            data["role_names"] = json!(Role::ALL.map(|r|json!({"id":r.key(),"name":r.name()})));
-        }
         data.as_object_mut().unwrap().retain(|_, value| !value.is_null() && value != "");
         data
     }
     fn faction(&self,i:usize)->Option<&'static str>{
-        if !self.reform || matches!(self.stage,Stage::Finance|Stage::Envoy|Stage::Starter|Stage::Allegiance){return None}
+        if !self.reform || matches!(self.stage,Stage::Allegiance){return None}
         Some(if self.seats[i].reformist{"reformist"}else{"loyalist"})
     }
     fn my_seat(&self,v:&ViewerContext)->Option<usize>{if v.access==ViewerAccess::Player{self.index(&v.viewer_id)}else{None}}
     fn privileged(v:&ViewerContext)->bool{matches!(v.access,ViewerAccess::GameMaster|ViewerAccess::AuthorizedReplay|ViewerAccess::AuthorizedSpectator)}
     fn seat_private(&self,i:usize)->Value{
         let s=&self.seats[i];
-        let seen=s.last_inspection.as_ref().map(|p|json!({"target_id":self.id(p.target),"turn":p.turn,"role":p.role}));
-        let mut data = json!({"hand":private_cards(&s.hand),"last_inspection":seen});
+        // 牌库角色是公开词表，私有信息是各实体牌与本局角色的对应关系。
+        let court = self.roles();
+        let role_index = |role: Role| court.iter().position(|&r| r == role)
+            .expect("发牌和检视的角色都来自本局法庭");
+        let hand: Vec<_> = s.hand.iter().map(|c| json!({
+            "card_id": c.id, "role_index": role_index(c.role)
+        })).collect();
+        let seen=s.last_inspection.as_ref().map(|p|json!({
+            "target_id":self.id(p.target),"turn":p.turn,"role_index":role_index(p.role)
+        }));
+        let mut data = json!({"hand":hand,"last_inspection":seen});
         data.as_object_mut().unwrap().retain(|key, value| {
             !value.is_null()
                 && !(matches!(key.as_str(), "hand") && value.as_array().is_some_and(|a| a.is_empty()))
