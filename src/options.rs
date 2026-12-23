@@ -13,7 +13,7 @@ impl Offer {
     fn pick(key:&'static str,label:&'static str,field:&'static str,values:Vec<String>)->Self {Self{key,label,field:Some(field),values,free_text:false}}
     fn select(key:&'static str,label:&'static str,values:&[&str])->Self {Self::pick(key,label,"choice",values.iter().map(|s|String::from(*s)).collect())}
     fn speak()->Self {Self{key:"speak",label:"公开发言",field:None,values:vec![],free_text:true}}
-    pub(crate) fn allowed(&self)->AllowedAction {
+    pub(crate) fn allowed(&self, board: &Board) -> AllowedAction {
         if self.free_text {
             return AllowedAction {
                 action_type: self.key.into(),
@@ -21,12 +21,38 @@ impl Offer {
                 payload_schema: json!({"type":"object","x-channel":"turn","properties":{"content":{"title":self.label,"type":"string","minLength":1,"maxLength":400}},"required":["content"],"additionalProperties":false}),
             };
         }
-        let mut properties=json!({});let mut required=vec![];
-        if let Some(field)=self.field {
-            properties[field]=json!({"title":self.label,"type":"string","enum":self.values});
+        let mut properties = json!({});
+        let mut required = vec![];
+        if let Some(field) = self.field {
+            properties[field] = match field {
+                "target_id" => {
+                    let options: Vec<Value> = self
+                        .values
+                        .iter()
+                        .map(|id| {
+                            let title = board.index(id).map_or(id.as_str(), |idx| board.name(idx));
+                            json!({"const": id, "title": title})
+                        })
+                        .collect();
+                    json!({"title": self.label, "type": "string", "oneOf": options})
+                }
+                "choice" => {
+                    let options: Vec<Value> = self
+                        .values
+                        .iter()
+                        .map(|val| json!({"const": val, "title": crate::view::choice_label(val)}))
+                        .collect();
+                    json!({"title": self.label, "type": "string", "oneOf": options})
+                }
+                _ => json!({"title": self.label, "type": "string", "enum": self.values}),
+            };
             required.push(field);
         }
-        AllowedAction{action_type:self.key.into(),label:self.label.into(),payload_schema:json!({"type":"object","properties":properties,"required":required,"additionalProperties":false})}
+        AllowedAction {
+            action_type: self.key.into(),
+            label: self.label.into(),
+            payload_schema: json!({"type":"object","properties":properties,"required":required,"additionalProperties":false}),
+        }
     }
     pub(crate) fn first(&self)->GameAction {
         let mut payload=json!({});

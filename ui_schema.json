@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.2",
+  "schema_version": "1.3",
   "phase_labels": {
     "allegiance": "选择起始阵营",
     "draft": "秘密轮选",
@@ -158,16 +158,7 @@
   },
   "components": [
     {
-      "component": "target_selector",
-      "action_types": [
-        "coup",
-        "assassinate",
-        "steal",
-        "inspect",
-        "juggle",
-        "convert_other",
-        "gift"
-      ]
+      "component": "layout"
     },
     {
       "component": "secret_drawer"

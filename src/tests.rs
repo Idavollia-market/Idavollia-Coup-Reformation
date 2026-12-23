@@ -621,14 +621,8 @@ fn changing_art_is_optional_and_the_court_uses_one_face_per_role() {
     g.arrange(&[[Duke, Duke]]);
     let face = g.b.face(Duke);
     let v = g.view(&viewer("p1", ViewerAccess::Player));
-    let hand = v
-        .ui_directives
-        .iter()
-        .find_map(|d| match d {
-            UiDirective::TableScene { zones, .. } => zones.iter().find(|z| z.id == "hand"),
-            _ => None,
-        })
-        .unwrap();
+    let (_, zones) = table_scene(&v);
+    let hand = zones.iter().find(|z| z.id == "hand").unwrap();
     assert!(hand.cards.iter().all(|c| c.asset_id == face));
     assert_ne!(hand.cards[0].instance_id, hand.cards[1].instance_id);
     assert!(!g.is_legal("p1", "toggle_artwork", json!({})));
@@ -643,14 +637,8 @@ fn influence_loss_traces_the_card_only_in_the_owners_view() {
     let c = g.b.seats[1].hand[0].clone();
     let owner = viewer("p2", ViewerAccess::Player);
     let before = g.view(&owner);
-    let hand = before
-        .ui_directives
-        .iter()
-        .find_map(|d| match d {
-            UiDirective::TableScene { zones, .. } => zones.iter().find(|z| z.id == "hand"),
-            _ => None,
-        })
-        .unwrap();
+    let (_, before_zones) = table_scene(&before);
+    let hand = before_zones.iter().find(|z| z.id == "hand").unwrap();
     assert!(
         hand.cards
             .iter()
@@ -686,14 +674,8 @@ fn influence_loss_traces_the_card_only_in_the_owners_view() {
         assert!(after.public_state.get("role_names").is_none());
         assert!(after.public_state["alive_ids"].is_array());
         assert!(!serde_json::to_string(&after).unwrap().contains(&c.id));
-        let shown = after
-            .ui_directives
-            .iter()
-            .find_map(|d| match d {
-                UiDirective::TableScene { seats, .. } => Some(&seats[1].shown),
-                _ => None,
-            })
-            .unwrap();
+        let (after_seats, _) = table_scene(&after);
+        let shown = &after_seats[1].shown;
         assert_eq!(shown[0].instance_id.as_deref(), Some("lost:p2:0"));
         assert_eq!(shown[0].asset_id, c.role.key());
     }
@@ -1043,14 +1025,7 @@ fn empty_coin_spaces_stay_empty_when_money_moves_through_the_reserve() {
     let mut g = Game::setup(2, true, Duke, Inquisitor, 17);
     let stacks = |g: &Game| {
         let view = g.view(&viewer("观众", ViewerAccess::Spectator));
-        let (seats, zones) = view
-            .ui_directives
-            .iter()
-            .find_map(|d| match d {
-                UiDirective::TableScene { seats, zones, .. } => Some((seats, zones)),
-                _ => None,
-            })
-            .unwrap();
+        let (seats, zones) = table_scene(&view);
         let reserve = zones.iter().find(|z| z.id == "reserve").unwrap();
         let amount = |stack: &Option<Vec<TableToken>>| {
             stack.as_ref().map(|tokens| {
@@ -1102,5 +1077,159 @@ fn declared_role_receipts_are_visible_once_and_rolled_back_to_the_right_source()
         } else {
             assert_eq!((g.b.seats[0].coins, g.b.seats[1].coins), (8, 2));
         }
+    }
+}
+
+fn find_table_scene(node: &LayoutNode) -> Option<(&[TableSeat], &[TableZone])> {
+    match node {
+        LayoutNode::Item {
+            content: StageComponent::TableScene { seats, zones },
+            ..
+        } => Some((seats, zones)),
+        LayoutNode::Row { children, .. } | LayoutNode::Column { children, .. } => {
+            children.iter().find_map(find_table_scene)
+        }
+        LayoutNode::Item { .. } => None,
+    }
+}
+
+fn table_scene(view: &ProjectedView) -> (&[TableSeat], &[TableZone]) {
+    view.ui_directives
+        .iter()
+        .find_map(|directive| match directive {
+            UiDirective::Layout { root } => find_table_scene(root),
+            _ => None,
+        })
+        .expect("视图应包含布局树中的牌桌")
+}
+
+fn assert_non_empty_layout(node: &LayoutNode) {
+    match node {
+        LayoutNode::Row { children, .. } | LayoutNode::Column { children, .. } => {
+            assert!(!children.is_empty(), "布局容器不得为空");
+            for child in children {
+                assert_non_empty_layout(child);
+            }
+        }
+        LayoutNode::Item { .. } => {}
+    }
+}
+
+fn assert_schema_1_3_layout(view: &ProjectedView) {
+    let layouts: Vec<_> = view
+        .ui_directives
+        .iter()
+        .filter_map(|directive| match directive {
+            UiDirective::Layout { root } => Some(root),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(layouts.len(), 1, "每份投影应只包含一棵布局树");
+    assert_non_empty_layout(layouts[0]);
+    let raw = serde_json::to_string(&view.ui_directives).expect("序列化指令");
+    assert!(!raw.contains("target_selector"), "不得再下发 target_selector");
+    assert!(!raw.contains("center_note"), "不得再下发 center_note");
+}
+
+#[test]
+fn schema_1_3_layout_and_target_schemas_cover_phases_and_viewers() {
+    // 1. 改革开局选阵营阶段：choice 使用带中文标题的 oneOf，根指令为 Layout。
+    let mut g = Game::room(4, 33, json!({"mode": "reformation", "starter": 1}));
+    let alleg_view = g.view(&viewer("p1", ViewerAccess::Player));
+    assert_schema_1_3_layout(&alleg_view);
+    let alleg = alleg_view
+        .allowed_actions
+        .iter()
+        .find(|a| a.action_type == "allegiance")
+        .unwrap();
+    assert_eq!(
+        alleg.payload_schema["properties"]["choice"]["oneOf"],
+        json!([
+            {"const": "loyalist", "title": "效忠派"},
+            {"const": "reformist", "title": "改革派"}
+        ])
+    );
+
+    // 2. 改革回合阶段：目标选择按阵营与规则动态生成 oneOf（含 display_name）。
+    g.pick("allegiance", "loyalist");
+    g.b.seats[0].coins = 8;
+    let turn_view = g.view(&viewer("p1", ViewerAccess::Player));
+    assert_schema_1_3_layout(&turn_view);
+    let coup = turn_view
+        .allowed_actions
+        .iter()
+        .find(|a| a.action_type == "coup")
+        .unwrap();
+    assert_eq!(
+        coup.payload_schema["properties"]["target_id"]["oneOf"],
+        json!([
+            {"const": "p2", "title": "2 号"},
+            {"const": "p4", "title": "4 号"}
+        ])
+    );
+    let inspect = turn_view
+        .allowed_actions
+        .iter()
+        .find(|a| a.action_type == "inspect")
+        .unwrap();
+    assert_eq!(
+        inspect.payload_schema["properties"]["target_id"]["oneOf"],
+        json!([
+            {"const": "p2", "title": "2 号"},
+            {"const": "p3", "title": "3 号"},
+            {"const": "p4", "title": "4 号"}
+        ])
+    );
+    assert!(
+        turn_view
+            .public_state["summary"]
+            .as_str()
+            .is_some_and(|s| !s.is_empty())
+    );
+
+    // 3. 阻止阶段：block 的 choice 带角色中文标题；观众与特权复盘均符合布局树契约。
+    g.act("aid", json!({}));
+    let block_view = g.view(&viewer("p2", ViewerAccess::Player));
+    assert_schema_1_3_layout(&block_view);
+    let block = block_view
+        .allowed_actions
+        .iter()
+        .find(|a| a.action_type == "block")
+        .unwrap();
+    assert_eq!(
+        block.payload_schema["properties"]["choice"]["oneOf"],
+        json!([{"const": "duke", "title": "公爵"}])
+    );
+
+    for (id, access, has_drawer) in [
+        ("p3", ViewerAccess::Player, true),
+        ("guest", ViewerAccess::Spectator, false),
+        ("replay", ViewerAccess::AuthorizedReplay, true),
+    ] {
+        let v = g.view(&viewer(id, access));
+        assert_schema_1_3_layout(&v);
+        assert_eq!(
+            v.ui_directives
+                .iter()
+                .any(|d| matches!(d, UiDirective::SecretDrawer { .. })),
+            has_drawer
+        );
+    }
+
+    // 4. 终局视图保持有效布局树与公开摘要。
+    let mut end = Game::setup(2, false, Duke, Ambassador, 45);
+    let lost = end.b.seats[1].hand.pop().unwrap();
+    end.b.seats[1].lost.push(lost);
+    end.b.seats[0].coins = 7;
+    end.target("coup", "p2");
+    end.first_card("lose");
+    assert_eq!(end.b.stage, Stage::Over);
+    for v in [
+        end.view(&viewer("p1", ViewerAccess::Player)),
+        end.view(&viewer("guest", ViewerAccess::Spectator)),
+    ] {
+        assert_schema_1_3_layout(&v);
+        assert!(v.allowed_actions.is_empty());
+        assert!(v.public_state["summary"].as_str().unwrap().contains("1 号"));
     }
 }

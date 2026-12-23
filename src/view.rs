@@ -14,7 +14,7 @@ fn zone(id:&str,slot:TableSlot,label:&str,cards:Vec<TableCard>)->TableZone{
 fn pick(offer:&Offer,value:&str)->TablePick{
     TablePick{action_type:offer.key.into(),field:offer.field.unwrap().into(),value:json!(value),requires:vec![],target_ids:vec![],primary:true,await_drop:None,hint:None,confirm:Some(true)}
 }
-fn choice_label(value:&str)->&str{
+pub(crate) fn choice_label(value:&str)->&str{
     match value {
         "loyalist" => "效忠派",
         "reformist" => "改革派",
@@ -175,17 +175,38 @@ impl Board {
             let choices=o.values.iter().map(|s|{let label=choice_label(s);let asset=Role::from_key(s).map_or_else(||String::from(s.as_str()),|r|self.face(r));let mut c=card(&asset,label);c.caption=Some(label.into());c.pick=Some(pick(o,s));c}).collect();
             zones.push(zone(o.key,TableSlot::Choices,o.label,choices));
         }
-        let instruction=self.instruction();
-        UiDirective::TableScene{seats,zones,center_note:Some(match self.intention(){Some(p)=>format!("{p} ｜ {instruction}"),None=>instruction})}
+        layout(item(StageComponent::TableScene { seats, zones }))
     }
-    pub(crate) fn project(&self,v:&ViewerContext)->ProjectedView {
-        let mine=self.my_seat(v);let offers=mine.map(|i|self.offers(i)).unwrap_or_default();
-        let mut ui=vec![];
-        for o in offers.iter().filter(|o|o.field==Some("target_id")){ui.push(UiDirective::TargetSelector{action_type:o.key.into(),target_ids:o.values.clone(),min_targets:1,max_targets:1,confirm:true})}
-        if let Some(i)=mine{ui.push(UiDirective::SecretDrawer{entries:self.secrets(i),press_to_reveal:true})}else if Self::privileged(v){ui.push(UiDirective::SecretDrawer{entries:(0..self.seats.len()).flat_map(|i|self.secrets(i)).collect(),press_to_reveal:false})}
-        ui.push(self.scene(mine,&offers));
-        ProjectedView {room_id:self.room.clone(),viewer_id:v.viewer_id.clone(),phase:self.stage.key().into(),phase_seq:0,round_num:self.turn_no,floor_mode:FloorMode::Sequential,
-            active_speaker_id:self.active().map(|i|self.id(i).into()),players:self.seats.iter().map(|s|s.info.clone()).collect(),
-            public_state:self.public(),private_state:self.private(v),allowed_actions:offers.iter().map(Offer::allowed).collect(),ui_directives:ui}
+    pub(crate) fn project(&self, v: &ViewerContext) -> ProjectedView {
+        let mine = self.my_seat(v);
+        let offers = mine.map(|i| self.offers(i)).unwrap_or_default();
+        let mut ui = vec![self.scene(mine, &offers)];
+        if let Some(i) = mine {
+            ui.push(UiDirective::SecretDrawer {
+                entries: self.secrets(i),
+                press_to_reveal: true,
+            });
+        } else if Self::privileged(v) {
+            ui.push(UiDirective::SecretDrawer {
+                entries: (0..self.seats.len())
+                    .flat_map(|i| self.secrets(i))
+                    .collect(),
+                press_to_reveal: false,
+            });
+        }
+        ProjectedView {
+            room_id: self.room.clone(),
+            viewer_id: v.viewer_id.clone(),
+            phase: self.stage.key().into(),
+            phase_seq: 0,
+            round_num: self.turn_no,
+            floor_mode: FloorMode::Sequential,
+            active_speaker_id: self.active().map(|i| self.id(i).into()),
+            players: self.seats.iter().map(|s| s.info.clone()).collect(),
+            public_state: self.public(),
+            private_state: self.private(v),
+            allowed_actions: offers.iter().map(|o| o.allowed(self)).collect(),
+            ui_directives: ui,
+        }
     }
 }
