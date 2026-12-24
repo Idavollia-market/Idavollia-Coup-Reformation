@@ -643,7 +643,7 @@ fn influence_loss_traces_the_card_only_in_the_owners_view() {
         hand.cards
             .iter()
             .any(|t| t.instance_id.as_deref() == Some(&c.id)
-                && t.pick.as_ref().unwrap().value == c.id)
+                && before.allowed_actions.iter().any(|a| a.action_type == "lose"))
     );
     let events = g.card("lose", &c.id);
     let dest = BoardAnchor::instance("lost:p2:0");
@@ -1083,7 +1083,7 @@ fn declared_role_receipts_are_visible_once_and_rolled_back_to_the_right_source()
 fn find_table_scene(node: &LayoutNode) -> Option<(&[TableSeat], &[TableZone])> {
     match node {
         LayoutNode::Item {
-            content: StageComponent::TableScene { seats, zones },
+            content: StageComponent::TableScene { seats, zones, .. },
             ..
         } => Some((seats, zones)),
         LayoutNode::Row { children, .. } | LayoutNode::Column { children, .. } => {

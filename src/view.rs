@@ -6,13 +6,10 @@ use serde_json::{json,Value};
 use crate::{cards::{Deed,Role},options::Offer,state::{Board,Claim,Stage}};
 
 fn card(asset:&str,label:&str)->TableCard {
-    TableCard{asset_id:asset.into(),alt:label.into(),instance_id:None,caption:None,detail:None,detail_placement:None,face_down:false,pick:None}
+    TableCard{asset_id:asset.into(),alt:label.into(),instance_id:None,caption:None,detail:None,detail_placement:None,face_down:false,value: None}
 }
 fn zone(id:&str,slot:TableSlot,label:&str,cards:Vec<TableCard>)->TableZone{
-    TableZone{id:id.into(),slot,label:label.into(),cards,tokens:None,count:None,order_field:None,when_field:None,drops:None}
-}
-fn pick(offer:&Offer,value:&str)->TablePick{
-    TablePick{action_type:offer.key.into(),field:offer.field.unwrap().into(),value:json!(value),requires:vec![],target_ids:vec![],primary:true,await_drop:None,hint:None,confirm:Some(true)}
+    TableZone{id:id.into(),slot,label:label.into(),cards,tokens:None,count:None}
 }
 pub(crate) fn choice_label(value:&str)->&str{
     match value {
@@ -166,16 +163,20 @@ impl Board {
         if let Some(i)=mine {
             let hand:Vec<_>=self.seats[i].hand.iter().map(|c|{
                 let mut face=card(&self.face(c.role),c.role.name());face.instance_id=Some(c.id.clone());
-                if let Some(o)=offers.iter().find(|o|o.field==Some("card_id") && o.values.contains(&c.id)){face.pick=Some(pick(o,&c.id))}
                 face
             }).collect();
             if !hand.is_empty(){zones.push(zone("hand",TableSlot::Hand,offers.iter().find(|o|o.field==Some("card_id")).map_or("你的势力牌",|o|o.label),hand))}
         }
+        let mut actions = Vec::new();
+        for o in offers.iter().filter(|o|o.field==Some("card_id")) {
+            actions.push(TableAction::new(o.key,vec![TableBinding::cards("hand","card_id")]));
+        }
         for o in offers.iter().filter(|o|o.field==Some("choice")){
-            let choices=o.values.iter().map(|s|{let label=choice_label(s);let asset=Role::from_key(s).map_or_else(||String::from(s.as_str()),|r|self.face(r));let mut c=card(&asset,label);c.caption=Some(label.into());c.pick=Some(pick(o,s));c}).collect();
+            let choices=o.values.iter().map(|s|{let label=choice_label(s);let asset=Role::from_key(s).map_or_else(||String::from(s.as_str()),|r|self.face(r));let mut c=card(&asset,label);c.caption=Some(label.into());c.value=Some(json!(s));c}).collect();
+            actions.push(TableAction::new(o.key,vec![TableBinding::choices(o.key,"choice")]));
             zones.push(zone(o.key,TableSlot::Choices,o.label,choices));
         }
-        layout(item(StageComponent::TableScene { seats, zones }))
+        layout(item(StageComponent::TableScene { seats, zones, actions }))
     }
     pub(crate) fn project(&self, v: &ViewerContext) -> ProjectedView {
         let mine = self.my_seat(v);
