@@ -465,6 +465,8 @@ fn a_bluff_can_be_declared_and_a_successful_challenge_refunds_assassination() {
     let wrong = g.b.seats[0].hand[0].id.clone();
     assert!(!g.is_legal("p1", "prove", json!({"card_id":wrong})));
     g.act("concede", json!({}));
+    assert!(g.view(&viewer("p1", ViewerAccess::Player)).public_state["summary"]
+        .as_str().unwrap().contains("已退回 3 币"));
     g.first_card("lose");
     assert_eq!(g.b.seats[0].coins, 3);
     assert_eq!(g.b.seats[0].lost.len(), 1);
@@ -485,8 +487,19 @@ fn a_contessa_block_spends_the_fee_and_a_false_block_can_cost_two_influences() {
             g.act("pass", json!({}));
             g.act("challenge", json!({}));
             g.act("concede", json!({}));
+            let target = viewer("p2", ViewerAccess::Player);
+            let first = g.view(&target);
+            assert!(first.public_state["summary"].as_str().unwrap().contains("须再翻一张"));
+            let old = g.b.seats[1].hand[0].id.clone();
             g.first_card("lose");
+            g.b = Board::decode(g.b.encode().unwrap()).unwrap();
+            let second = g.view(&target);
+            assert!(second.public_state["summary"].as_str().unwrap().contains("不重复扣费"));
+            assert!(!g.is_legal("p2", "lose", json!({"card_id":old})));
+            assert_eq!(g.b.seats[0].coins, 0);
             g.first_card("lose");
+            assert!(g.view(&target).allowed_actions.is_empty());
+            assert!(!g.is_legal("p2", "income", json!({})));
             assert_eq!(g.b.seats[1].lost.len(), 2);
             assert_eq!(g.b.seats[1].coins, 0);
             assert_eq!(g.b.active(), Some(2));

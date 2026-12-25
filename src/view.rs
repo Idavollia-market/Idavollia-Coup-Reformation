@@ -3,7 +3,7 @@
 use alloc::{format, string::String, vec, vec::Vec};
 use plugin_sdk::abi::*;
 use serde_json::{json,Value};
-use crate::{cards::{Deed,Role},options::Offer,state::{Board,Claim,Stage}};
+use crate::{cards::{Deed,Role},options::Offer,state::{Board,Claim,Resume,Stage}};
 
 fn card(asset:&str,label:&str)->TableCard {
     TableCard{asset_id:asset.into(),alt:label.into(),instance_id:None,caption:None,detail:None,detail_placement:None,face_down:false,value: None}
@@ -64,7 +64,27 @@ impl Board {
             Stage::Challenge{claim,..}=>format!("{}。{by} 可以质疑或放行。",self.claim_text(claim)),
             Stage::Block{..}=>format!("{by} 可以阻止此次行动，或放行。"),
             Stage::Prove{claim,challenger}=>format!("{}。{} 提出质疑，等待 {by} 自证或认败。",self.claim_text(claim),self.name(challenger)),
-            Stage::Loss{..}=>format!("{by} 选择一张势力牌公开翻面。"),
+            Stage::Loss { by: seat, next } => {
+                let remaining = self.seats[seat].hand.len().saturating_sub(1);
+                let mut text = format!("{by} 选择一张势力牌公开翻面。");
+                if remaining == 0 {
+                    text.push_str("这是最后一张，翻开后将被流放。");
+                } else {
+                    text.push_str(&format!("翻开后剩 {remaining} 点势力。"));
+                }
+                if self.declaration().deed == Deed::Assassinate {
+                    match next {
+                        Resume::BlockFails { .. } if remaining > 0 =>
+                            text.push_str("阻止被揭穿，随后刺杀仍会生效，须再翻一张。"),
+                        Resume::End if seat == self.turn =>
+                            text.push_str("刺杀取消，已退回 3 币。"),
+                        Resume::End => text.push_str("刺杀已付 3 币，不重复扣费。"),
+                        Resume::BlockHolds => text.push_str("阻止成立，刺杀费不退。"),
+                        _ => {}
+                    }
+                }
+                text
+            }
             Stage::ReturnCourt{left,..}=>format!("{by} 还需选择 {left} 张牌洗回法庭。"),
             Stage::GiveBack{to}=>format!("{by} 选择一张牌暗交给 {}。",self.name(to)),
             Stage::ShowInspector{..}=>format!("{by} 选择一张牌，仅向判官展示。"),

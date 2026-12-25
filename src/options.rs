@@ -115,7 +115,17 @@ impl Board {
                 }else{self.cards_offer(by,"prove","展示所宣称的身份",Some(role)).into_iter().collect()};
                 out.push(Offer::button("concede","认败并失去一点势力"));out
             }
-            Loss{..}=>self.cards_offer(by,"lose","翻开并失去一张势力牌",None).into_iter().collect(),
+            Loss { next, .. } => {
+                let label = if self.seats[by].hand.len() == 1 {
+                    "翻开最后一张势力牌并出局"
+                } else if matches!(next, crate::state::Resume::BlockFails { .. })
+                    && self.declaration().deed == Deed::Assassinate {
+                    "阻止失败，先翻一张，再结算刺杀"
+                } else {
+                    "翻开并失去一张势力牌"
+                };
+                self.cards_offer(by, "lose", label, None).into_iter().collect()
+            }
             ReturnCourt{..}=>self.cards_offer(by,"return_court","选择一张洗回法庭",None).into_iter().collect(),
             GiveBack{..}=>self.cards_offer(by,"give_back","选择一张暗交给目标",None).into_iter().collect(),
             ShowInspector{..}=>self.cards_offer(by,"show_card","选择一张仅供判官检视",None).into_iter().collect(),
